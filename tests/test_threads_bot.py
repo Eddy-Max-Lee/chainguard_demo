@@ -200,27 +200,77 @@ def test_preflight_cli_never_logs_token(monkeypatch, caplog):
     assert "sensitive-test-token" not in caplog.text
 
 
-@pytest.mark.parametrize('status,flags,expected', [
-    ('ok', ['phishing_activities', 'honeypot_related_address'], '釣魚活動、蜜罐相關'),
-    ('ok', [], '未命中已知風險標籤'),
-    ('unavailable', [], '查詢失敗'),
-])
+@pytest.mark.parametrize(
+    "status,flags,expected",
+    [
+        ("ok", ["phishing_activities", "honeypot_related_address"], "釣魚活動、蜜罐相關"),
+        ("ok", [], "未命中已知風險標籤"),
+        ("unavailable", [], "查詢失敗"),
+    ],
+)
 def test_reply_reports_address_lookup(status, flags, expected):
-    address = '0x9c86f79d79dc6ef4f7b9ac6c28a836a7474cf0b0'
-    text = format_reply({'addresses': [{'address': address, 'chain_id': 56,
-                                         'status': status, 'flags': flags}]})
+    address = "0x9c86f79d79dc6ef4f7b9ac6c28a836a7474cf0b0"
+    text = format_reply(
+        {"addresses": [{"address": address, "chain_id": 56, "status": status, "flags": flags}]}
+    )
     assert address in text
-    assert 'GoPlus／BNB Chain' in text
+    assert "GoPlus／BNB Chain" in text
     assert expected in text
-    assert 'https://panoviz.xyz/chainguard/' in text
+    assert "https://panoviz.xyz/chainguard/" in text
     assert len(text) <= 500
 
 
 def test_address_reply_keeps_limit_and_website_with_long_signals():
-    text = format_reply({'signals': [{'label': str(i) + '長' * 80} for i in range(3)],
-                         'addresses': [{'address': '0x' + 'a' * 40, 'chain_id': 56,
-                                        'status': 'ok', 'flags': ['phishing_activities',
-                                                                 'honeypot_related_address']}] * 2,
-                         'original_unavailable': True, 'has_images': True})
+    text = format_reply(
+        {
+            "signals": [{"label": str(i) + "長" * 80} for i in range(3)],
+            "addresses": [
+                {
+                    "address": "0x" + "a" * 40,
+                    "chain_id": 56,
+                    "status": "ok",
+                    "flags": ["phishing_activities", "honeypot_related_address"],
+                }
+            ]
+            * 2,
+            "original_unavailable": True,
+            "has_images": True,
+        }
+    )
     assert len(text) <= 500
-    assert text.endswith('https://panoviz.xyz/chainguard/')
+    assert text.endswith("https://panoviz.xyz/chainguard/")
+
+
+def test_bot_creates_durable_case_before_reply_and_reuses_pending_link(tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+
+    bot, graph, analysis, store = setup(tmp_path)
+    bot.tick()
+    text = graph.creates[0]["text"]
+    assert "繼續這次查核" in text
+    assert "接著釐清風險與下一步 →" in text
+    url = text.splitlines()[-1]
+    token = parse_qs(urlsplit(url).fragment)["case"][0]
+    snapshot = bot.handoffs.get(token)
+    assert snapshot["original_text"] == "保證獲利，先繳稅才能出金"
+    assert snapshot["analysis"]["signals"]
+    assert store.get("111")["handoff_id"] == token
+    graph.ready = True
+    bot.tick()
+    assert graph.creates[0]["text"] == text
+    assert len(graph.creates) == 1
+    assert "保證獲利" not in url
+
+
+def test_reply_cta_tracks_address_state():
+    text = format_reply(
+        {
+            "continuation_url": "https://panoviz.xyz/chainguard/#case=" + "a" * 43,
+            "addresses": [
+                {"address": "0x" + "a" * 40, "chain_id": 56, "status": "unavailable", "flags": []}
+            ],
+        }
+    )
+    assert "接著查這個地址，確認轉帳風險 →" in text
+    assert "繼續這次查核" in text
+    assert len(text) <= 500

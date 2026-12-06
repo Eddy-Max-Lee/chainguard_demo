@@ -57,6 +57,14 @@
         </div>
       </section>
       <div id="notice" class="notice" hidden role="alert"></div>
+      <section id="continuation-note" class="continuation-note" hidden aria-live="polite">
+        <span class="eyebrow">繼續這次查核</span>
+        <h2>已接上 Threads 的查核內容</h2>
+        <p id="continuation-time"></p>
+        <p>原文、地址與風險摘要已帶入。下方對話會接續這次查核，你不需要重新描述。</p>
+        <a href="#support">接著聊這次查核 →</a>
+        <p class="small-note">這是公開貼文的查核快照，持有連結者可讀取，保留七天。你在網站新增的私人聊天不會分享給其他訪客。</p>
+      </section>
       <div class="workspace">
         <section class="check-panel panel" id="check">
           <div class="section-top">
@@ -126,6 +134,10 @@
               <div id="links"></div>
             </div>
             <div id="gaps"></div>
+            <div id="pending-section" hidden>
+              <h3>這次接著確認</h3>
+              <ul id="pending-checks"></ul>
+            </div>
             <div class="next-step">
               <span>接下來，可以先這樣做</span>
               <p>
@@ -162,7 +174,7 @@
             清除內容，重新開始
           </button>
           <p class="small-note">
-            會話一小時後失效，過期內容每分鐘自動清理；重啟服務會清除。AI
+            私人聊天一小時後失效，過期內容每分鐘自動清理；重啟服務會清除。公開 Threads 查核快照保留七天，不含私人聊天。AI
             與查詢供應商依自身政策處理送出資料。下載紀錄含你的輸入，請妥善保存。
           </p>
         </div>
@@ -264,7 +276,7 @@
         >
         <p>
           風險初篩不是犯罪認定。未命中標籤，不代表安全。<br />官方資源核對：2026-12-06
-          · 隱私：會話隔離，不公開你的貼文與聊天。
+          · 私人聊天隔離；公開案件連結只分享原文與查核快照。
         </p>
         <span class="footer-tag">A SAFER NEXT STEP.</span>
       </footer>

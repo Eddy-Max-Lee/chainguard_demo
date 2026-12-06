@@ -239,3 +239,150 @@ def test_threads_public_description_is_labeled_as_metadata():
     assert result["content_status"] == "public_threads_metadata"
     assert result["mode"] == "rules_fallback"
     assert result["level"] == "high"
+
+
+def test_case_import_resumes_without_reanalysis_and_keeps_chats_private(tmp_path):
+    from sentinel.handoffs import HandoffStore
+    from tests.test_handoffs import sample
+
+    store = HandoffStore(tmp_path / "handoffs.sqlite3")
+    token = store.create(sample())
+    intelligence = FakeIntelligence()
+
+    def forbidden(_):
+        raise AssertionError("Import must not reanalyze")
+
+    intelligence.analyze = forbidden
+    contexts = []
+    chat = intelligence.chat
+
+    def tracked(messages, context, mode, region):
+        contexts.append(context)
+        return chat(messages, context, mode, region)
+
+    intelligence.chat = tracked
+    app = create_public_app({"PUBLIC_COOKIE_PATH": "/"}, intelligence=intelligence, handoffs=store)
+    headers = {"Origin": "https://panoviz.xyz", "X-ChainGuard-Request": "1"}
+    with TestClient(app, base_url="https://panoviz.xyz", headers=headers) as first:
+        first.post("/api/session")
+        assert first.post("/api/continue", json={"case_id": "wrong"}).status_code == 404
+        response = first.post("/api/continue", json={"case_id": token})
+        assert response.status_code == 200
+        state = response.json()
+        assert state["original_text"].endswith("474cf0b0")
+        assert "接續剛才" in state["messages"][0]["content"]
+        assert state["analysis"]["pending_checks"]
+        first.post("/api/chat", json={"message": "這是我的私人訊息"})
+        assert contexts[0]["addresses"][0]["flags"] == ["phishing_activities"]
+        assert contexts[0]["analyzed_text"]
+        assert contexts[0]["pending_checks"]
+        reopened = first.post("/api/continue", json={"case_id": token}).json()
+        assert len(reopened["messages"]) == 3
+        with TestClient(app, base_url="https://panoviz.xyz", headers=headers) as second:
+            second.post("/api/session")
+            theirs = second.post("/api/continue", json={"case_id": token}).json()
+            assert len(theirs["messages"]) == 1
+            assert "私人訊息" not in str(theirs)
+        assert len(store.get(token).get("messages", [])) == 0
+        assert (
+            first.post(
+                "/api/continue", json={"case_id": token}, headers={"Origin": "https://evil.example"}
+            ).status_code
+            == 403
+        )
+
+
+def test_expired_case_does_not_replace_session(tmp_path):
+    import sqlite3
+
+    from sentinel.handoffs import HandoffStore
+
+    store = HandoffStore(tmp_path / "handoffs.sqlite3")
+    token = store.create({"signals": [], "analyzed_text": "公開測試原文"})
+    app = create_public_app(
+        {"PUBLIC_COOKIE_PATH": "/"}, intelligence=FakeIntelligence(), handoffs=store
+    )
+    with TestClient(
+        app,
+        base_url="https://panoviz.xyz",
+        headers={"Origin": "https://panoviz.xyz", "X-ChainGuard-Request": "1"},
+    ) as c:
+        c.post("/api/session")
+        c.post("/api/analyze", json={"content": "現有私人內容"})
+        with sqlite3.connect(store.path) as db:
+            db.execute("UPDATE handoffs SET expires=0")
+        assert c.post("/api/continue", json={"case_id": token}).status_code == 404
+        assert c.get("/api/session").json()["analysis"]["summary"] == "請先不要轉帳。"
+
+
+def test_ai_chat_receives_original_addresses_and_pending_checks():
+    import json
+
+    from tests.test_handoffs import sample
+
+    seen = []
+
+    def respond(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"reply": "我們先確認實際使用的鏈。對方要求你用哪個網路轉帳？"}
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    intelligence = PublicIntelligence(
+        {"AGICTO_API_KEY": "test", "AGICTO_CHAT_MODEL": "test"},
+        client=httpx.Client(transport=httpx.MockTransport(respond)),
+    )
+    context = sample()
+    context["pending_checks"] = ["確認實際轉帳鏈"]
+    intelligence.chat([{"role": "user", "content": "接著查這個地址"}], context, "general", "TW")
+    background = seen[0]["messages"][1]["content"]
+    assert context["analyzed_text"] in background
+    assert "phishing_activities" in background
+    assert "確認實際轉帳鏈" in background
+
+
+def test_chat_can_reference_known_wallet_without_triggering_phone_guard():
+    import json
+
+    from tests.test_handoffs import sample
+
+    context = sample()
+    address = context["addresses"][0]["address"]
+    reply = f"接續這次查核，{address} 的查詢已命中釣魚標籤。你使用哪條鏈轉帳？"
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps({"reply": reply})}}]}
+        )
+    )
+    result = PublicIntelligence(
+        {"AGICTO_API_KEY": "test", "AGICTO_CHAT_MODEL": "test"},
+        client=httpx.Client(transport=transport),
+    ).chat([{"role": "user", "content": "剛才那個地址呢"}], context, "general", "TW")
+    assert result["mode"] == "llm"
+    assert address in result["reply"]
+
+
+def test_model_failure_preserves_wallet_case_continuity():
+    from tests.test_handoffs import sample
+
+    context = sample()
+    context["pending_checks"] = ["確認實際轉帳鏈"]
+    result = PublicIntelligence({}).chat(
+        [{"role": "user", "content": "剛才那個地址有什麼風險？"}], context, "general", "TW"
+    )
+    assert result["mode"] == "rules_fallback"
+    assert context["addresses"][0]["address"] in result["reply"]
+    assert "釣魚活動" in result["reply"]
+    assert "先前" in result["reply"]
+    assert "哪條鏈" in result["reply"]

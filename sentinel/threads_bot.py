@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from .config import settings
+from .handoffs import HandoffStore
 from .public_intelligence import PublicIntelligence
 
 SITE = "https://panoviz.xyz/chainguard/"
@@ -111,11 +112,21 @@ def format_reply(result):
         lines.append("本次使用規則式備援，未由 AI 模型生成。")
     if result.get("has_images"):
         lines.append("本次未分析貼文圖片。")
-    footer = "\n".join(["未命中標籤不代表安全；這不是犯罪認定。", "詳細查核、情緒支持與法律求助：", SITE])
+    continuation = result.get("continuation_url")
+    action = (
+        "接著查這個地址，確認轉帳風險 →" if result.get("addresses") else "接著釐清風險與下一步 →"
+    )
+    footer = "\n".join(
+        [
+            "未命中標籤不代表安全；這不是犯罪認定。",
+            "繼續這次查核｜" + action if continuation else "詳細查核、情緒支持與法律求助：",
+            continuation or SITE,
+        ]
+    )
     body = "\n".join(lines)
     budget = 500 - len(footer) - 1
     if len(body) > budget:
-        body = body[:budget - 1] + "…"
+        body = body[: budget - 1] + "…"
     return body + "\n" + footer
 
 
@@ -130,6 +141,8 @@ class JobStore:
             c.execute(
                 "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, parent TEXT, state TEXT NOT NULL, created REAL NOT NULL, attempted REAL, text TEXT, container TEXT, reply_id TEXT, error TEXT)"
             )
+            if "handoff_id" not in {row[1] for row in c.execute("PRAGMA table_info(jobs)")}:
+                c.execute("ALTER TABLE jobs ADD COLUMN handoff_id TEXT")
             existing = c.execute("SELECT value FROM metadata WHERE key='account_id'").fetchone()
             if existing and existing[0] != account_id:
                 raise ValueError("Bot state belongs to a different Threads account")
@@ -160,7 +173,7 @@ class JobStore:
             return dict(row) if row else None
 
     def update(self, mention_id, state, **values):
-        allowed = {"text", "container", "reply_id", "error", "attempted"}
+        allowed = {"text", "container", "reply_id", "error", "attempted", "handoff_id"}
         if not values.keys() <= allowed:
             raise ValueError("Invalid state update")
         assignments = ["state=?"] + [key + "=?" for key in values]
@@ -172,9 +185,10 @@ class JobStore:
 
 
 class Bot:
-    def __init__(self, graph, intelligence, store, username, daily_limit=30):
+    def __init__(self, graph, intelligence, store, username, daily_limit=30, handoffs=None):
         self.graph, self.intelligence, self.store = graph, intelligence, store
         self.username, self.daily_limit = username.lower().lstrip("@"), daily_limit
+        self.handoffs = handoffs or HandoffStore(store.path.parent / "handoffs.sqlite3")
 
     def discover(self):
         with self.store.connect() as c:
@@ -209,7 +223,18 @@ class Bot:
                 break
 
     def prepare(self, job):
-        result = {"level": "unknown", "original_unavailable": True, "signals": [], "links": []}
+        result = {
+            "level": "unknown",
+            "title": "目前無法確認是否安全",
+            "summary": "未能取得原文，請補上公開貼文內容後繼續查核。",
+            "original_unavailable": True,
+            "signals": [],
+            "links": [],
+            "addresses": [],
+            "mode": "rules_fallback",
+            "content_status": "original_unavailable",
+            "data_gaps": ["尚未取得原貼文內容。"],
+        }
         if job["parent"]:
             try:
                 original = self.graph.get(job["parent"], fields="id,text,media_type")
@@ -217,6 +242,7 @@ class Bot:
                 text = value.strip() if isinstance(value, str) else ""
                 if len(text) >= 4:
                     result = self.intelligence.analyze(text[:8000])
+                    result.setdefault("analyzed_text", text[:8000])
                 result["has_images"] = original.get("media_type") in {
                     "IMAGE",
                     "CAROUSEL_ALBUM",
@@ -224,6 +250,9 @@ class Bot:
                 }
             except GraphError:
                 pass
+        token = self.handoffs.create(result)
+        self.store.update(job["id"], "analyzing", handoff_id=token)
+        result["continuation_url"] = SITE + "#case=" + token
         return format_reply(result)
 
     def tick(self):
@@ -325,6 +354,7 @@ def main():
             store,
             username,
             daily_limit=int(config.get("THREADS_DAILY_REPLY_LIMIT", "30")),
+            handoffs=HandoffStore(config.get("HANDOFF_DB_PATH") or ".data/handoffs.sqlite3"),
         )
         LOG.info("bot_started username=%s mode=poll interval=60", username)
         while True:

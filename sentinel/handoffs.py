@@ -1,0 +1,149 @@
+"""Expiring public-post snapshots. Private website conversations never enter this store."""
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+
+def continuation_context(analysis):
+    pending = list(analysis.get("data_gaps", []))
+    addresses = analysis.get("addresses", [])
+    claimed_chain = (
+        "BNB Smart Chain（BEP20）"
+        if re.search(
+            r"\bBNB(?:\s+Smart)?\s+Chain\b|\bBEP[- ]?20\b|\bBSC\b|幣安智能鏈",
+            analysis.get("analyzed_text", ""),
+            re.I,
+        )
+        else None
+    )
+    if addresses:
+        pending.append("確認實際轉帳所使用的鏈；BNB Chain 查詢範圍不代表原文已確認鏈別。")
+        for address in addresses:
+            if address.get("status") != "ok":
+                pending.append(f"補查地址情報：{address['address']}（尚未確認）。")
+        address = addresses[0]["address"]
+        short = address[:6] + "…" + address[-4:]
+        content = f"接續剛才的查核，我們先確認 {short} 所在的鏈與相關情報。"
+        if addresses[0].get("status") != "ok":
+            content += "地址查核狀態尚未確認。"
+        elif addresses[0].get("flags"):
+            content += (
+                "先前 GoPlus 在 BNB Chain 查詢已命中風險標籤；這不是即時的安全保證或犯罪認定。"
+            )
+        else:
+            content += "先前查詢未命中已知標籤，但不代表安全。"
+        if claimed_chain:
+            content += f"原文標示 {claimed_chain}，仍需核對實際轉帳網路。你是否已經轉帳？"
+        else:
+            content += "對方要求你使用哪條鏈轉帳？"
+    else:
+        content = "接續剛才的查核，我已帶入原文與風險摘要。我們先釐清對方要求的付款方式與尚未查證的部分。對方現在要求你做什麼？"
+        pending.append("確認收款地址、付款方式與所在鏈。")
+    pending.append("確認是否已轉帳，並保留交易雜湊、付款要求與對話證據。")
+    if analysis.get("original_unavailable"):
+        pending.insert(0, "尚未取得原文，請補上公開貼文內容。")
+    return {
+        "claimed_chain": claimed_chain,
+        "pending_checks": list(dict.fromkeys(pending)),
+        "opening": {"role": "assistant", "content": content, "mode": "scripted"},
+    }
+
+
+class HandoffStore:
+    TTL = 7 * 86400
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # SQLite defaults can remove group-write even with a cooperative service umask.
+        # Create the shared file explicitly; existing database permissions stay untouched.
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o660)
+        except FileExistsError:
+            pass
+        else:
+            try:
+                os.fchmod(fd, 0o660)
+            finally:
+                os.close(fd)
+        with self.connect() as c:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS handoffs "
+                "(digest TEXT PRIMARY KEY, expires REAL NOT NULL, snapshot TEXT NOT NULL)"
+            )
+            c.execute("CREATE INDEX IF NOT EXISTS handoff_expiry ON handoffs(expires)")
+
+    @contextmanager
+    def connect(self):
+        c = sqlite3.connect(self.path, timeout=10)
+        try:
+            with c:
+                yield c
+        finally:
+            c.close()
+
+    def prune(self):
+        with self.connect() as c:
+            return c.execute("DELETE FROM handoffs WHERE expires<=?", (time.time(),)).rowcount
+
+    def create(self, analysis):
+        # Allowlist snapshot fields: never serialize arbitrary session/job data or private chats.
+        keys = {
+            "level",
+            "title",
+            "summary",
+            "signals",
+            "links",
+            "addresses",
+            "mode",
+            "model",
+            "content_status",
+            "analyzed_text",
+            "data_gaps",
+            "notice",
+            "original_unavailable",
+            "has_images",
+        }
+        analysis = {k: v for k, v in analysis.items() if k in keys}
+        context = continuation_context(analysis)
+        analysis["pending_checks"] = context["pending_checks"]
+        analysis["claimed_chain"] = context["claimed_chain"]
+        now = time.time()
+        snapshot = {
+            "analysis": analysis,
+            "original_text": analysis.get("analyzed_text", "")[:8000],
+            "opening": context["opening"],
+            "created_at": now,
+            "expires_at": now + self.TTL,
+        }
+        payload = json.dumps(snapshot, ensure_ascii=False)
+        if len(payload.encode()) > 128000:
+            raise ValueError("Case snapshot too large")
+        token = secrets.token_urlsafe(32)
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            c.execute("DELETE FROM handoffs WHERE expires<=?", (now,))
+            if c.execute("SELECT count(*) FROM handoffs").fetchone()[0] >= 10000:
+                raise ValueError("Case capacity reached")
+            c.execute(
+                "INSERT INTO handoffs VALUES (?,?,?)",
+                (hashlib.sha256(token.encode()).hexdigest(), now + self.TTL, payload),
+            )
+        return token
+
+    def get(self, token):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+            return None
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT snapshot FROM handoffs WHERE digest=? AND expires>?",
+                (hashlib.sha256(token.encode()).hexdigest(), time.time()),
+            ).fetchone()
+        return json.loads(row[0]) if row else None

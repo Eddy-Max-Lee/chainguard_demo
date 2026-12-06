@@ -110,3 +110,38 @@ test("手機頁面、鍵盤可操作與無水平溢出", async ({ page }) => {
     fullPage: true,
   });
 });
+
+test('案件連結帶入原文與開場，清除後不再自動匯入', async ({page}) => {
+  const original = '出金前先繳費 0x9c86f79d79dc6ef4f7b9ac6c28a836a7474cf0b0';
+  let imports = 0;
+  await page.route('**/chainguard/api/session', route => route.fulfill({json:
+    route.request().method() === 'GET' ? {analysis:null,messages:[]} : {ready:true}}));
+  await page.route('**/chainguard/api/continue', route => {
+    imports++;
+    expect(route.request().postDataJSON()).toEqual({case_id:'a'.repeat(43)});
+    return route.fulfill({json:{original_text:original,created_at:1796568634,expires_at:1797173434,
+      analysis:{level:'high',title:'有明顯風險訊號',summary:'出金前要求繳費',signals:[],
+        links:[],addresses:[{address:original.split(' ')[1],status:'unavailable'}],
+        data_gaps:[],pending_checks:['確認實際轉帳所在的鏈','補查地址情報'],
+        content_status:'pasted_text',mode:'llm',model:'test',analyzed_text:original},
+      messages:[{role:'assistant',mode:'scripted',content:'接續剛才的查核，我們先確認 0x9c86…f0b0 所在的鏈與相關情報。'}]}});
+  });
+  await page.goto('./#case='+'a'.repeat(43));
+  await expect(page.locator('#post')).toHaveValue(original);
+  await expect(page.locator('#continuation-note')).toBeVisible();
+  await expect(page.locator('#messages')).toContainText('接續剛才的查核');
+  await expect(page.locator('#pending-checks')).toContainText('確認實際轉帳所在的鏈');
+  await expect(page.locator('#result')).toBeVisible();
+  expect(page.url()).not.toContain('0x9c86');
+  await page.locator('#clear').click();
+  await expect(page.locator('#continuation-note')).toBeHidden();
+  expect(page.url()).not.toContain('case=');
+  expect(imports).toBe(1);
+});
+
+test('失效案件顯示明確提示，仍可開始新查核', async ({page}) => {
+  await page.route('**/chainguard/api/continue', route => route.fulfill({status:404,json:{detail:'這次查核連結已過期或不存在，請重新貼上原文開始查核。'}}));
+  await page.goto('./#case='+'b'.repeat(43));
+  await expect(page.locator('#notice')).toContainText('已過期或不存在');
+  await expect(page.locator('#check-button')).toBeEnabled();
+});

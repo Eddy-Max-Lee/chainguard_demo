@@ -6,6 +6,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=yes
+SupplementaryGroups=chainguard-handoffs
+ReadWritePaths=/var/lib/chainguard-handoffs
+Environment=HANDOFF_DB_PATH=/var/lib/chainguard-handoffs/cases.sqlite3
 WorkingDirectory=/code/demo
 EnvironmentFile=/etc/chainguard-threads.env
 Environment=PYTHONDONTWRITEBYTECODE=1
@@ -17,7 +20,7 @@ ExecStart=/code/demo/.venv/bin/python -m sentinel.threads_bot
 Restart=on-failure
 RestartPreventExitStatus=78
 RestartSec=60
-UMask=0077
+UMask=0007
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

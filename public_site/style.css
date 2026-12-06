@@ -1338,3 +1338,17 @@ footer p {
     font-size: 17px;
   }
 }
+
+.continuation-note {
+  margin: 0 0 28px;
+  padding: 24px 28px;
+  border: 1px solid #b4c8be;
+  border-radius: 20px;
+  background: #edf3ed;
+  color: #193b32;
+  scroll-margin-top: 100px;
+}
+.continuation-note h2 { margin: 8px 0; font-size: 1.4rem; }
+.continuation-note p { line-height: 1.8; overflow-wrap: anywhere; }
+.continuation-note a { display: inline-block; font-weight: 700; margin: 8px 0; }
+#pending-checks { padding-left: 22px; line-height: 1.9; overflow-wrap: anywhere; }

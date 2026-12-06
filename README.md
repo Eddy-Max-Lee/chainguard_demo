@@ -12,7 +12,7 @@
 
 公開服務與下方出金 Sandbox 完全分開：`sentinel.public_app:app` 在 localhost 8766 埠，由 nginx 僅代理 `/chainguard/`；不暴露出金案件、報告、人工審核或簽章私鑰。原出金介面仍在 localhost 8765。
 
-會話使用 Secure／HttpOnly／SameSite Strict Cookie，以記憶體隔離，一小時後失效、過期內容每分鐘自動清理。可清除或下載本次內容；不登入、不寫入案件 SQLite。輸入文字送交 Agicto，URL／地址送交 GoPlus；供應商依其資料政策處理，請使用已去識別化的內容。
+會話使用 Secure／HttpOnly／SameSite Strict Cookie，以記憶體隔離，一小時後失效、過期內容每分鐘自動清理。可清除或下載本次私人會話；不登入、不寫入出金案件 SQLite。公開 Threads 案件快照另外保存七天，不含網站私人聊天；持有案件連結者可讀取原文與查核結果。輸入文字送交 Agicto，URL／地址送交 GoPlus；供應商依其資料政策處理，請使用已去識別化的內容。
 
 部署檔在 `deploy/`：
 
@@ -38,7 +38,7 @@ npx playwright test --config playwright.public.config.js
 
 ## Threads 自動回覆（已啟動）
 
-帳號為 `@chainguard_demo`；2026-12-06 使用者更新 Token 後，帳號、五項必要 scope 及 Mentions 實際端點檢查均通過。`chainguard-threads.service` 已啟動並設為開機啟動，首次處理起點為 2026-12-06 14:50 UTC 之後的新提及。當時 Token 剩餘有效期約 60 天。尚需新的測試標記確認真實發文，不把服務啟動等同於已完成該帳號端到端回覆驗證。
+帳號為 `@chainguard_demo`；2026-12-06 使用者更新 Token 後，帳號、五項必要 scope 及 Mentions 實際端點檢查均通過。`chainguard-threads.service` 已啟動並設為開機啟動，首次處理起點為 2026-12-06 14:50 UTC 之後的新提及。當時 Token 剩餘有效期約 60 天。已於 2026-12-06 完成真實「提及 → 原文取得 → 風險分析 → 自動回覆」驗證。
 
 ```bash
 uv run python -m sentinel.threads_bot --check
@@ -46,9 +46,28 @@ uv run python -m sentinel.threads_bot --check
 
 部署使用 root-only `/etc/chainguard-threads.env` 注入 Threads Token、機器人名稱、Agicto 與 GoPlus 設定，systemd 定義見 `deploy/chainguard-threads.service`。該憑證檔與公開網站服務的憑證分開，不公開 Threads Token。過期時須重新整理／授權並同步憑證副本；預檢失敗會停止啟動。狀態資料位於 `/var/lib/chainguard-threads/`，不可隨意刪除，否則會遺失去重紀錄。
 
-啟用後每 60 秒輪詢標記，使用首次啟動後的提及，避免回覆舊測試貼文。從標記留言的 `root_post` 取得原文，分析後回覆該留言；讀不到原文或只有圖片時會說明限制。回覆固定包含 `https://panoviz.xyz/chainguard/`，導向私下的貼文查核、情緒支持與一般法律求助。
+啟用後每 60 秒輪詢標記，使用首次啟動後的提及，避免回覆舊測試貼文。從標記留言的 `root_post` 取得原文，分析後回覆該留言；讀不到原文或只有圖片時會說明限制。回覆會顯示 GoPlus 地址查詢狀態，底部為「繼續這次查核」及依地址／話術選擇的下一步，連至 `https://panoviz.xyz/chainguard/#case=<隨機案件識別碼>`。網址不含原文、地址或完整對話。網站載入既有查核快照、原文、地址、已知風險、查詢時間與待查項目，直接用對應的開場接續聊天；不會在點擊時重新消耗分析額度。重新開啟同一案件會保留該訪客的私人對話，其他訪客只會取得公開快照。
 
 SQLite 保存提及 ID、處理狀態、待發回覆及發布 ID，跨重啟去重，每 UTC 日預設最多 30 次新任務；對建立／發布結果不確定的請求保留人工檢查狀態，不自動重送。部署採單一工作程序及檔案鎖。標準存取仍只讀得到 App 測試人員發出的公開提及，一般使用者需要 Meta 進階權限。
+
+## 公開案件接續與部署
+
+`sentinel/handoffs.py` 將公開貼文的不可變查核快照保留七天，SQLite 只儲存隨機 256-bit 案件識別碼的雜湊；機器人的私有去重紀錄保存原始識別碼以便維運。案件識別碼放在 URL fragment，不進入網頁／反向代理的請求網址。網站透過有來源檢查與頻率限制的 `POST /api/continue` 載入，不提供案件列表。失效或不存在的連結不會覆蓋現有會話。
+
+快照只包含公開原文、查核結果與待查事項；不包含網站的私人聊天。清除會話只刪除當前私人會話，不刪除公開快照；快照七天後不可讀取，每分鐘清理過期資料。網站不把快照當成即時結果；GoPlus 的 chain ID 是供應商查詢範圍，實際轉帳鏈仍需確認。聊天模型會收到原文、地址情報與待查項目，但不能聲稱自行完成新的即時鏈上查詢。
+
+兩個服務透過專用群組共用 `/var/lib/chainguard-handoffs/cases.sqlite3`，與出金資料庫、簽章私鑰完全分離。首次部署先建立群組與目錄，再安裝更新後的 systemd units：
+
+```bash
+groupadd --system chainguard-handoffs
+install -d -o root -g chainguard-handoffs -m 2770 /var/lib/chainguard-handoffs
+install -m 0644 deploy/chainguard-public.service /etc/systemd/system/
+install -m 0644 deploy/chainguard-threads.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl restart chainguard-public chainguard-threads
+```
+
+若群組已存在，略過 `groupadd`。服務設定 `HANDOFF_DB_PATH`、`SupplementaryGroups`、`ReadWritePaths`；目錄為 2770、資料庫為 0660，其他使用者無法讀取。既有去重資料庫會自動新增 `handoff_id` 欄位，不會重發先前已發布的回覆。更新前的 Threads 回覆仍維持原網址；新回覆使用案件連結。
 
 ## 啟動
 

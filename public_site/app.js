@@ -105,6 +105,7 @@ function renderAnalysis(data) {
     link_only: "分析範圍：僅查詢連結標籤，未讀取原文。",
     public_threads_metadata:
       "分析範圍：Threads 公開描述；可能不含全文、圖片或留言。",
+    original_unavailable: "尚未取得原文；目前只能接續待查線索，請補上公開貼文內容。",
   }[data.content_status];
   $("signals").replaceChildren();
   for (const signal of data.signals || []) {
@@ -152,6 +153,27 @@ function renderAnalysis(data) {
   $("gaps").replaceChildren(
     ...(data.data_gaps || []).map((text) => node("p", `ℹ ${text}`, "data-gap")),
   );
+  $("pending-section").hidden = !data.pending_checks?.length;
+  $("pending-checks").replaceChildren(
+    ...(data.pending_checks || []).map((text) => node("li", text)),
+  );
+}
+
+function leaveCase() {
+  $("continuation-note").hidden = true;
+  if (new URLSearchParams(location.hash.slice(1)).has("case")) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+
+function restoreState(state) {
+  if (state.analysis) {
+    renderAnalysis(state.analysis);
+    $("post").value = state.original_text ?? state.analysis.analyzed_text ?? "";
+    $("post").dispatchEvent(new Event("input"));
+  }
+  transcript = state.messages || [];
+  renderHistory(transcript);
 }
 function message(role, content, mode) {
   const e = node("div", undefined, `message ${role}`);
@@ -214,6 +236,7 @@ $("check-form").addEventListener("submit", (e) => {
   e.preventDefault();
   task("check", async () => {
     const result = await api("analyze", { content: $("post").value.trim() });
+    leaveCase();
     renderAnalysis(result);
     transcript = [];
     $("messages").replaceChildren();
@@ -285,6 +308,7 @@ $("download").addEventListener("click", () => {
 $("clear").addEventListener("click", () =>
   task("clear", async () => {
     await api("session", undefined, "DELETE");
+    leaveCase();
     analysis = null;
     transcript = [];
     $("post").value = "";
@@ -295,7 +319,7 @@ $("clear").addEventListener("click", () =>
     $("messages").replaceChildren();
     message(
       "assistant",
-      "已清除伺服器中的本次內容。你可以重新貼上內容，或從現在最擔心的事開始。",
+      "已清除本次私人會話。公開查核快照仍依七天期限保留。你可以重新貼上內容，或從現在最擔心的事開始。",
       "scripted",
     );
     try { await api("session", {}); }
@@ -305,7 +329,15 @@ $("clear").addEventListener("click", () =>
 task("start", async () => {
   await api("session", {});
   const state = await api("session");
-  if (state.analysis) renderAnalysis(state.analysis);
-  transcript = state.messages;
-  renderHistory(transcript);
+  restoreState(state);
+  const caseId = new URLSearchParams(location.hash.slice(1)).get("case");
+  if (caseId) {
+    const resumed = await api("continue", { case_id: caseId });
+    restoreState(resumed);
+    $("continuation-note").hidden = false;
+    $("continuation-time").textContent =
+      `查核快照：${new Date(resumed.created_at * 1000).toLocaleString("zh-TW")}；連結有效至 ${new Date(resumed.expires_at * 1000).toLocaleString("zh-TW")}。情報可能已變動。`;
+    $("chat-input").placeholder = "接著問這次查核，例如：這個地址的風險是什麼？";
+    $("continuation-note").scrollIntoView({ block: "start" });
+  }
 });

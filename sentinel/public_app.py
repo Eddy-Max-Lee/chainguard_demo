@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import settings
+from .handoffs import HandoffStore
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
 
 COOKIE = "__Secure-cg_session"
@@ -30,6 +31,7 @@ class Session:
     analysis: dict | None = None
     messages: list = field(default_factory=list)
     busy: bool = False
+    case_id: str | None = None
 
 
 class AnalyzeInput(BaseModel):
@@ -42,11 +44,16 @@ class ChatInput(BaseModel):
     region: Literal["TW", "OTHER"] = "TW"
 
 
-def create_public_app(config=None, intelligence=None, cleanup_interval=60):
+class ContinueInput(BaseModel):
+    case_id: str = Field(min_length=1, max_length=100)
+
+
+def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None):
     if config is None:
         # systemd reads EnvironmentFile as root. The unprivileged service never reads .env itself.
         config = dict(os.environ) if os.environ.get("AGICTO_API_KEY") else settings()
     intelligence = intelligence or PublicIntelligence(config)
+    handoffs = handoffs or HandoffStore(config.get("HANDOFF_DB_PATH") or ".data/handoffs.sqlite3")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -55,6 +62,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60):
                 await asyncio.sleep(cleanup_interval)
                 with lock:
                     prune()
+                await asyncio.to_thread(handoffs.prune)
 
         task = asyncio.create_task(cleanup())
         try:
@@ -173,7 +181,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60):
         return {
             "status": "ok",
             "ai_configured": intelligence.configured,
-            "privacy": "會話一小時後失效，過期內容每分鐘清理；不儲存至出金案件資料庫",
+            "privacy": "私人會話一小時後失效；公開 Threads 查核案件保留七天，不含私人聊天",
         }
 
     @app.post("/api/session")
@@ -204,6 +212,28 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60):
             item = current(request)
             return {"analysis": item.analysis, "messages": item.messages}
 
+    @app.post("/api/continue")
+    def continue_case(request: Request, body: ContinueInput):
+        with lock:
+            item = current(request)
+            if item.busy:
+                raise HTTPException(409, "上一則請求仍在處理中")
+            rate(request, 60, "continue")
+            snapshot = handoffs.get(body.case_id)
+            if snapshot is None:
+                raise HTTPException(404, "這次查核連結已過期或不存在，請重新貼上原文開始查核。")
+            if item.case_id != body.case_id:
+                item.analysis = snapshot["analysis"]
+                item.messages = [snapshot["opening"]]
+                item.case_id = body.case_id
+            return {
+                "analysis": item.analysis,
+                "messages": item.messages,
+                "original_text": snapshot["original_text"],
+                "created_at": snapshot["created_at"],
+                "expires_at": snapshot["expires_at"],
+            }
+
     @app.delete("/api/session")
     def delete(request: Request):
         with lock:
@@ -225,6 +255,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60):
             with lock:
                 item.analysis = result
                 item.messages = []
+                item.case_id = None
             return result
         finally:
             finish(item)
