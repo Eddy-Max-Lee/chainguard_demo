@@ -145,3 +145,22 @@ test('失效案件顯示明確提示，仍可開始新查核', async ({page}) =>
   await expect(page.locator('#notice')).toContainText('已過期或不存在');
   await expect(page.locator('#check-button')).toBeEnabled();
 });
+
+test('延續 Threads 公開追問並清楚區分網站私人訊息', async ({page}) => {
+  await page.route('**/chainguard/api/session', route=>route.fulfill({json:
+    route.request().method()==='GET'?{analysis:null,messages:[]}:{ready:true}}));
+  await page.route('**/chainguard/api/continue', route=>route.fulfill({json:{
+    original_text:'公開原文測試',created_at:1796568634,expires_at:1797173434,
+    analysis:{level:'high',title:'有風險',summary:'先保存證據',mode:'llm',model:'test',
+      signals:[],links:[],addresses:[],data_gaps:[],pending_checks:[],content_status:'pasted_text'},
+    messages:[{role:'assistant',mode:'scripted',content:'已接續 Threads 上這段公開對話。'},
+      {role:'user',source:'threads',content:'我可以告他嗎？'},
+      {role:'assistant',source:'threads',mode:'grounded_information',content:'能否提告需依所在地與具體事實確認。'}]
+  }}));
+  await page.goto('./#case='+'c'.repeat(43));
+  await expect(page.locator('#messages')).toContainText('我可以告他嗎？');
+  await expect(page.locator('#messages')).toContainText('能否提告');
+  await expect(page.locator('#messages')).toContainText('Threads 上的提問');
+  await expect(page.locator('#messages')).toContainText('Threads 公開回覆');
+  await expect(page.locator('#continuation-note')).toContainText('私人聊天不會分享');
+});

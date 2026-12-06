@@ -93,7 +93,7 @@ class HandoffStore:
         with self.connect() as c:
             return c.execute("DELETE FROM handoffs WHERE expires<=?", (time.time(),)).rowcount
 
-    def create(self, analysis):
+    def create(self, analysis, *, public_messages=None):
         # Allowlist snapshot fields: never serialize arbitrary session/job data or private chats.
         keys = {
             "level",
@@ -123,6 +123,21 @@ class HandoffStore:
             "created_at": now,
             "expires_at": now + self.TTL,
         }
+        if public_messages:
+            # Only the bot supplies already-public turns. Website sessions never
+            # write into this store or export their private messages.
+            turns = []
+            for message in public_messages[-10:]:
+                if message.get("role") not in {"user", "assistant"}:
+                    raise ValueError("Invalid public turn role")
+                turns.append(
+                    {
+                        "role": message["role"],
+                        "content": str(message["content"])[:2000],
+                        "mode": message.get("mode", "scripted"),
+                    }
+                )
+            snapshot["public_messages"] = turns
         payload = json.dumps(snapshot, ensure_ascii=False)
         if len(payload.encode()) > 128000:
             raise ValueError("Case snapshot too large")

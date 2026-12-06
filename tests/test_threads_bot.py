@@ -274,3 +274,306 @@ def test_reply_cta_tracks_address_state():
     assert "接著查這個地址，確認轉帳風險 →" in text
     assert "繼續這次查核" in text
     assert len(text) <= 500
+
+
+class ConversationGraph(FakeGraph):
+    def __init__(self):
+        super().__init__()
+        self.mentions = [
+            {
+                "id": "111",
+                "username": "tester",
+                "text": "@chainguard_demo 幫我分析一下",
+                "is_reply": True,
+                "root_post": {"id": "222"},
+                "replied_to": {"id": "222"},
+            }
+        ]
+        self.ready = True
+
+    def get(self, path, **params):
+        if path == "me/mentions":
+            return {"data": self.mentions}
+        if path in {"444", "445", "446"}:
+            return {"id": path, "status": "FINISHED"}
+        return super().get(path, **params)
+
+    def post(self, path, **params):
+        if path == "me/threads":
+            self.creates.append(params)
+            return {"id": str(443 + len(self.creates))}
+        if path == "me/threads_publish":
+            self.publishes.append(params)
+            return {"id": str(554 + len(self.publishes))}
+        return super().post(path, **params)
+
+
+class ConversationAnalysis(FakeAnalysis):
+    def __init__(self):
+        super().__init__()
+        self.chat_calls = []
+
+    def chat(self, messages, context, mode, region):
+        self.chat_calls.append((messages, context, mode, region))
+        return {
+            "reply": "能否提告需依所在地與具體事實確認。請先保存對話與交易紀錄。你所在的國家或地區是哪裡？",
+            "mode": "grounded_information",
+            "model": "test",
+        }
+
+
+def test_followup_answers_latest_question_reuses_context_across_restart(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    store = JobStore(tmp_path / "bot.sqlite3", "bot-id")
+    bot = Bot(graph, intelligence, store, "chainguard_demo")
+    bot.tick()
+    assert len(intelligence.calls) == 1
+    graph.mentions.append(
+        {
+            "id": "112",
+            "username": "tester",
+            "text": "@chainguard_demo 我可以告他嗎？",
+            "is_reply": True,
+            "root_post": {"id": "222"},
+            "replied_to": {"id": "555"},
+        }
+    )
+    bot = Bot(graph, intelligence, JobStore(store.path, "bot-id"), "chainguard_demo")
+    bot.tick()
+    assert len(intelligence.calls) == 1
+    assert len(intelligence.chat_calls) == 1
+    messages, context, mode, region = intelligence.chat_calls[0]
+    assert messages[-1]["content"] == "我可以告他嗎？"
+    assert messages[0]["content"] == "幫我分析一下"
+    assert "先繳稅才能出金" in context["analyzed_text"]
+    assert mode == "legal" and region == "OTHER"
+    reply = graph.creates[-1]["text"]
+    assert "能否提告" in reply
+    assert "ChainGuard 風險初篩" not in reply
+    assert "繼續這次查核" in reply and len(reply) <= 500
+    snapshot = bot.handoffs.get(store.get("112")["handoff_id"])
+    assert snapshot["public_messages"][-2]["content"] == "我可以告他嗎？"
+    assert "能否提告" in snapshot["public_messages"][-1]["content"]
+    bot.tick()
+    assert len(graph.publishes) == 2
+
+
+def test_different_users_do_not_inherit_each_others_conversation(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    graph.mentions.append(
+        {
+            "id": "112",
+            "username": "someone_else",
+            "text": "@chainguard_demo 幫我分析一下",
+            "is_reply": True,
+            "root_post": {"id": "222"},
+            "replied_to": {"id": "555"},
+        }
+    )
+    bot.tick()
+    assert len(intelligence.calls) == 2
+    assert not intelligence.chat_calls
+
+
+def test_first_mention_can_ask_a_direct_legal_question(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    graph.mentions[0]["text"] = "@chainguard_demo 我可以告他嗎？"
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    assert intelligence.chat_calls[0][2] == "legal"
+    assert "能否提告" in graph.creates[0]["text"]
+
+
+def test_followup_with_new_address_refreshes_and_answers_question(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    address = "0x" + "a" * 40
+    graph.mentions.append(
+        {
+            "id": "112",
+            "username": "tester",
+            "text": "@chainguard_demo 那這個地址呢 " + address,
+            "is_reply": True,
+            "root_post": {"id": "222"},
+            "replied_to": {"id": "555"},
+        }
+    )
+    bot.tick()
+    assert len(intelligence.calls) == 2
+    assert address in intelligence.calls[-1]
+    assert address in intelligence.chat_calls[-1][1]["analyzed_text"]
+
+
+def test_pending_prior_reply_defers_followup_until_published(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    graph.ready = False
+    get = graph.get
+    graph.get = lambda path, **kw: (
+        {"id": path, "status": "IN_PROGRESS"}
+        if path == "444" and not graph.ready
+        else get(path, **kw)
+    )
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    graph.mentions.append(
+        {
+            "id": "112",
+            "username": "tester",
+            "text": "@chainguard_demo 我可以告他嗎？",
+            "is_reply": True,
+            "root_post": {"id": "222"},
+        }
+    )
+    bot.tick()
+    assert not intelligence.chat_calls
+    assert len(graph.creates) == 1
+    graph.ready = True
+    bot.tick()
+    assert len(intelligence.chat_calls) == 1
+    assert len(graph.publishes) == 2
+
+
+def test_mentions_are_processed_in_source_order_not_api_order(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    now = datetime.now(UTC)
+    first = {**graph.mentions[0], "timestamp": (now - timedelta(seconds=5)).isoformat()}
+    second = {
+        **first,
+        "id": "112",
+        "timestamp": now.isoformat(),
+        "text": "@chainguard_demo 我可以告他嗎？",
+    }
+    graph.mentions = [second, first]
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    assert [p["reply_to_id"] for p in graph.creates] == ["111", "112"]
+    assert intelligence.chat_calls[-1][0][-1]["content"] == "我可以告他嗎？"
+
+
+def test_public_followup_format_and_jurisdiction():
+    from sentinel.threads_conversation import conversation_region, format_followup, support_mode
+
+    assert conversation_region([{"role": "assistant", "content": "若在台灣可求助"}]) == "OTHER"
+    assert conversation_region([{"role": "user", "content": "我在台灣，已轉帳了"}]) == "TW"
+    assert conversation_region([{"role": "user", "content": "台灣"}]) == "TW"
+    assert support_mode("我現在很害怕很自責") == "emotional"
+    assert support_mode("我可以告他嗎") == "legal"
+    url = "https://panoviz.xyz/chainguard/#case=" + "a" * 43
+    text = format_followup({"reply": "長" * 1800, "mode": "rules_fallback"}, url, "legal")
+    assert len(text) <= 500 and text.endswith(url)
+    assert "非 AI" in text and "證據" in text
+
+
+def test_address_in_question_is_analyzed_even_when_original_is_image_only(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    address = "0x" + "a" * 40
+    graph.mentions[0]["text"] = "@chainguard_demo 請查這個地址 " + address
+    get = graph.get
+    graph.get = lambda path, **kw: (
+        {"id": "222", "text": "", "media_type": "IMAGE"} if path == "222" else get(path, **kw)
+    )
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    assert len(intelligence.calls) == 1
+    assert address in intelligence.calls[0]
+    context = intelligence.chat_calls[0][1]
+    assert context["original_unavailable"]
+    assert context["data_gaps"]
+
+
+def test_new_followup_evidence_has_priority_within_lookup_limits(tmp_path):
+    from sentinel.public_intelligence import PublicIntelligence
+
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    engine = PublicIntelligence({})
+    addresses, urls = [], []
+
+    def wallet(value):
+        addresses.append(value)
+        return {"address": value, "status": "ok", "flags": [], "chain_id": 56}
+
+    def link(value):
+        urls.append(value)
+        return {"url": value, "status": "not_listed"}
+
+    engine.addresses.lookup = wallet
+    engine.checker.lookup = link
+    intelligence.analyze = engine.analyze
+    root = " ".join(
+        [
+            "0x" + "1" * 40,
+            "0x" + "2" * 40,
+            "https://example.com/one",
+            "https://example.com/two",
+            "https://example.com/three",
+        ]
+    )
+    get = graph.get
+    graph.get = lambda path, **kw: (
+        {"id": "222", "text": root, "media_type": "TEXT_POST"} if path == "222" else get(path, **kw)
+    )
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    addresses.clear()
+    urls.clear()
+    new = "0x" + "3" * 40
+    graph.mentions.append(
+        {
+            "id": "112",
+            "username": "tester",
+            "text": "@chainguard_demo 請再查 " + new + " https://example.com/new",
+            "is_reply": True,
+            "root_post": {"id": "222"},
+        }
+    )
+    bot.tick()
+    assert new in addresses
+    assert "https://example.com/new" in urls
+    context = intelligence.chat_calls[-1][1]
+    assert any("2 個地址" in gap for gap in context["data_gaps"])
+
+
+def test_initial_verification_wording_is_an_analysis_request():
+    from sentinel.threads_conversation import analysis_request
+
+    assert analysis_request("幫我核實")
+    assert analysis_request("請幫我查證一下")
+    assert not analysis_request("我可以告他嗎？")
+
+
+def test_jurisdiction_answer_continues_legal_topic(tmp_path):
+    graph, intelligence = ConversationGraph(), ConversationAnalysis()
+    bot = Bot(graph, intelligence, JobStore(tmp_path / "bot.sqlite3", "bot-id"), "chainguard_demo")
+    bot.tick()
+    graph.mentions.append(
+        {
+            "id": "112",
+            "username": "tester",
+            "text": "@chainguard_demo 我可以告他嗎？",
+            "is_reply": True,
+            "root_post": {"id": "222"},
+        }
+    )
+    bot.tick()
+    graph.mentions.append(
+        {
+            "id": "113",
+            "username": "tester",
+            "text": "@chainguard_demo 我在台灣",
+            "is_reply": True,
+            "root_post": {"id": "222"},
+        }
+    )
+    bot.tick()
+    assert intelligence.chat_calls[-1][2:] == ("legal", "TW")
+
+
+def test_payment_followup_routes_to_incident_help():
+    from sentinel.threads_conversation import support_mode
+
+    assert support_mode("我已經轉帳了，接下來怎麼辦？") == "legal"

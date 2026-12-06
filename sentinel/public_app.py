@@ -224,7 +224,18 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 raise HTTPException(404, "這次查核連結已過期或不存在，請重新貼上原文開始查核。")
             if item.case_id != body.case_id:
                 item.analysis = snapshot["analysis"]
-                item.messages = [snapshot["opening"]]
+                item.messages = (
+                    [
+                        {
+                            "role": "assistant",
+                            "mode": "scripted",
+                            "content": "已接續 Threads 上這段公開對話，以下為當時的內容；你可以從最後一個問題繼續。",
+                        },
+                        *[{**turn, "source": "threads"} for turn in snapshot["public_messages"]],
+                    ]
+                    if snapshot.get("public_messages")
+                    else [snapshot["opening"]]
+                )
                 item.case_id = body.case_id
             return {
                 "analysis": item.analysis,

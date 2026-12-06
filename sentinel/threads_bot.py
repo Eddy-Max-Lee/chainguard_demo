@@ -15,6 +15,15 @@ import httpx
 from .config import settings
 from .handoffs import HandoffStore
 from .public_intelligence import PublicIntelligence
+from .threads_conversation import (
+    analysis_request,
+    conversation_mode,
+    conversation_region,
+    format_followup,
+    needs_refresh,
+    public_reply_body,
+    question_text,
+)
 
 SITE = "https://panoviz.xyz/chainguard/"
 REQUIRED = {
@@ -141,8 +150,11 @@ class JobStore:
             c.execute(
                 "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, parent TEXT, state TEXT NOT NULL, created REAL NOT NULL, attempted REAL, text TEXT, container TEXT, reply_id TEXT, error TEXT)"
             )
-            if "handoff_id" not in {row[1] for row in c.execute("PRAGMA table_info(jobs)")}:
-                c.execute("ALTER TABLE jobs ADD COLUMN handoff_id TEXT")
+            columns = {row[1] for row in c.execute("PRAGMA table_info(jobs)")}
+            for column in ("handoff_id", "author", "question", "in_reply_to"):
+                if column not in columns:
+                    c.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
+            c.execute("CREATE INDEX IF NOT EXISTS job_conversation ON jobs(parent,author,created)")
             existing = c.execute("SELECT value FROM metadata WHERE key='account_id'").fetchone()
             if existing and existing[0] != account_id:
                 raise ValueError("Bot state belongs to a different Threads account")
@@ -183,6 +195,30 @@ class JobStore:
                 (state, *values.values(), mention_id),
             )
 
+    def history(self, job):
+        if not job.get("author") or not job.get("parent"):
+            return []
+        with self.connect() as c:
+            rows = c.execute(
+                "SELECT * FROM jobs WHERE parent=? AND author=? AND state='published' "
+                "AND id!=? AND created<=? AND created>? ORDER BY created DESC LIMIT 5",
+                (job["parent"], job["author"], job["id"], job["created"], time.time() - 7 * 86400),
+            ).fetchall()
+            return [dict(row) for row in reversed(rows)]
+
+    def earlier_pending(self, job):
+        if not job.get("author") or not job.get("parent"):
+            return False
+        with self.connect() as c:
+            return (
+                c.execute(
+                    "SELECT 1 FROM jobs WHERE parent=? AND author=? AND created<? "
+                    "AND state IN ('queued','pending','analyzing','creating','publishing') LIMIT 1",
+                    (job["parent"], job["author"], job["created"]),
+                ).fetchone()
+                is not None
+            )
+
 
 class Bot:
     def __init__(self, graph, intelligence, store, username, daily_limit=30, handoffs=None):
@@ -212,10 +248,32 @@ class Bot:
                 parent = str(root.get("id", "")) if isinstance(root, dict) else str(root)
                 if not mention.get("is_reply"):
                     parent = mention_id
+                author = str(mention.get("username", "")).lower()
+                question = question_text(mention.get("text"), self.username)
+                immediate = mention.get("replied_to") or {}
+                immediate = immediate.get("id") if isinstance(immediate, dict) else str(immediate)
+                try:
+                    created = datetime.fromisoformat(mention["timestamp"]).timestamp()
+                except (ValueError, TypeError, KeyError):
+                    created = time.time()
                 with self.store.connect() as c:
                     c.execute(
-                        "INSERT OR IGNORE INTO jobs (id,parent,state,created) VALUES (?,?,?,?)",
-                        (mention_id, parent if parent.isdigit() else None, "queued", time.time()),
+                        "INSERT OR IGNORE INTO jobs (id,parent,state,created,author,question,in_reply_to) "
+                        "VALUES (?,?,?,?,?,?,?)",
+                        (
+                            mention_id,
+                            parent if parent.isdigit() else None,
+                            "queued",
+                            created,
+                            author,
+                            question,
+                            immediate,
+                        ),
+                    )
+                    # Populate old published jobs without changing their publication state.
+                    c.execute(
+                        "UPDATE jobs SET author=?,question=?,in_reply_to=? WHERE id=?",
+                        (author, question, immediate, mention_id),
                     )
             paging = result.get("paging", {})
             after = paging.get("cursors", {}).get("after") if paging.get("next") else None
@@ -223,6 +281,50 @@ class Bot:
                 break
 
     def prepare(self, job):
+        history = self.store.history(job)
+        snapshot = None
+        for previous in reversed(history):
+            if previous.get("handoff_id"):
+                snapshot = self.handoffs.get(previous["handoff_id"])
+                if snapshot:
+                    break
+        question = job.get("question") or ""
+        if snapshot and not needs_refresh(question, snapshot["analysis"]):
+            result = snapshot["analysis"]
+        else:
+            result = self.analyze_original(
+                job, question if history or (question and not analysis_request(question)) else ""
+            )
+        if history or (question and not analysis_request(question)):
+            messages = []
+            for previous in history:
+                if previous.get("question"):
+                    messages.append({"role": "user", "content": previous["question"]})
+                messages.append(
+                    {"role": "assistant", "content": public_reply_body(previous["text"])}
+                )
+            messages = messages[-8:]
+            messages.append({"role": "user", "content": question or "請接續上次的查核"})
+            mode = conversation_mode(question, messages)
+            answer = self.intelligence.chat(
+                messages,
+                {**result, "public_channel": "threads"},
+                mode,
+                conversation_region(messages),
+            )
+            public_messages = [
+                *messages,
+                {"role": "assistant", "content": format_followup(answer), "mode": answer["mode"]},
+            ]
+            token = self.handoffs.create(result, public_messages=public_messages)
+            self.store.update(job["id"], "analyzing", handoff_id=token)
+            return format_followup(answer, SITE + "#case=" + token, mode)
+        token = self.handoffs.create(result)
+        self.store.update(job["id"], "analyzing", handoff_id=token)
+        result["continuation_url"] = SITE + "#case=" + token
+        return format_reply(result)
+
+    def analyze_original(self, job, additional=""):
         result = {
             "level": "unknown",
             "title": "目前無法確認是否安全",
@@ -235,25 +337,33 @@ class Bot:
             "content_status": "original_unavailable",
             "data_gaps": ["尚未取得原貼文內容。"],
         }
+        text, has_images = "", False
         if job["parent"]:
             try:
                 original = self.graph.get(job["parent"], fields="id,text,media_type")
                 value = original.get("text")
                 text = value.strip() if isinstance(value, str) else ""
-                if len(text) >= 4:
-                    result = self.intelligence.analyze(text[:8000])
-                    result.setdefault("analyzed_text", text[:8000])
-                result["has_images"] = original.get("media_type") in {
+                has_images = original.get("media_type") in {
                     "IMAGE",
                     "CAROUSEL_ALBUM",
                     "VIDEO",
                 }
             except GraphError:
                 pass
-        token = self.handoffs.create(result)
-        self.store.update(job["id"], "analyzing", handoff_id=token)
-        result["continuation_url"] = SITE + "#case=" + token
-        return format_reply(result)
+        if len(text) >= 4 or len(additional.strip()) >= 4:
+            # Check newly supplied evidence first, even when the root is image-only
+            # or cannot be read. Keep it within the provider's per-request limits.
+            addition = "公開追問補充：\n" + additional[:2000] + "\n原貼文：\n" if additional else ""
+            content = addition + text[: 8000 - len(addition)]
+            result = self.intelligence.analyze(content)
+            result.setdefault("analyzed_text", content)
+            if len(text) < 4:
+                result["original_unavailable"] = True
+                result.setdefault("data_gaps", []).append(
+                    "未取得原貼文文字；本次僅分析公開追問補充。"
+                )
+        result["has_images"] = has_images
+        return result
 
     def tick(self):
         self.discover()
@@ -267,6 +377,8 @@ class Bot:
         for job in jobs:
             mention_id = job["id"]
             if job["state"] == "queued":
+                if self.store.earlier_pending(job):
+                    continue
                 day = (
                     datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
                 )

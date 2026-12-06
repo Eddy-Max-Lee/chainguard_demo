@@ -175,12 +175,14 @@ function restoreState(state) {
   transcript = state.messages || [];
   renderHistory(transcript);
 }
-function message(role, content, mode) {
+function message(role, content, mode, source) {
   const e = node("div", undefined, `message ${role}`);
   e.append(
     node(
       "span",
-      role === "user"
+      source === "threads"
+        ? (role === "user" ? "Threads 上的提問" : "ChainGuard · Threads 公開回覆")
+        : role === "user"
         ? "你"
         : mode === "rules_fallback"
           ? "一般支持資訊 · 非 AI"
@@ -200,7 +202,7 @@ function message(role, content, mode) {
 function renderHistory(messages) {
   if (!messages?.length) return;
   $("messages").replaceChildren();
-  for (const m of messages) message(m.role, m.content, m.mode);
+  for (const m of messages) message(m.role, m.content, m.mode, m.source);
 }
 function addSources(sources) {
   if (!sources?.length) return;

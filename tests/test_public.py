@@ -386,3 +386,40 @@ def test_model_failure_preserves_wallet_case_continuity():
     assert "釣魚活動" in result["reply"]
     assert "先前" in result["reply"]
     assert "哪條鏈" in result["reply"]
+
+
+def test_public_thread_turns_import_but_private_chat_is_never_shared(tmp_path):
+    from sentinel.handoffs import HandoffStore
+
+    store = HandoffStore(tmp_path / "cases.sqlite3")
+    public = [
+        {"role": "user", "content": "我可以告他嗎？"},
+        {"role": "assistant", "content": "先確認所在地與證據。", "mode": "grounded_information"},
+    ]
+    token = store.create({"analyzed_text": "公開原文", "signals": []}, public_messages=public)
+    app = create_public_app(
+        {"PUBLIC_COOKIE_PATH": "/"}, intelligence=FakeIntelligence(), handoffs=store
+    )
+    headers = {"Origin": "https://panoviz.xyz", "X-ChainGuard-Request": "1"}
+    with TestClient(app, base_url="https://panoviz.xyz", headers=headers) as first:
+        first.post("/api/session")
+        state = first.post("/api/continue", json={"case_id": token}).json()
+        assert state["messages"][-2]["content"] == "我可以告他嗎？"
+        assert len(state["messages"]) == 3
+        first.post("/api/chat", json={"message": "這是網站私下聊的內容"})
+        with TestClient(app, base_url="https://panoviz.xyz", headers=headers) as other:
+            other.post("/api/session")
+            state = other.post("/api/continue", json={"case_id": token}).json()
+            assert len(state["messages"]) == 3
+            assert "網站私下" not in str(state)
+        assert "網站私下" not in str(store.get(token))
+
+
+def test_can_i_sue_is_routed_to_legal_guidance_without_jurisdiction_assumption():
+    intelligence = PublicIntelligence({})
+    result = intelligence.chat(
+        [{"role": "user", "content": "我可以告他嗎？"}], None, "general", "OTHER"
+    )
+    assert result["mode"] == "grounded_information"
+    assert "能否提告" in result["reply"]
+    assert "國家或地區" in result["reply"]
