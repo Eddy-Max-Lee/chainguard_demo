@@ -198,3 +198,29 @@ def test_preflight_cli_never_logs_token(monkeypatch, caplog):
     with caplog.at_level(logging.INFO, logger="httpx"):
         assert threads_bot.main() == 0
     assert "sensitive-test-token" not in caplog.text
+
+
+@pytest.mark.parametrize('status,flags,expected', [
+    ('ok', ['phishing_activities', 'honeypot_related_address'], '釣魚活動、蜜罐相關'),
+    ('ok', [], '未命中已知風險標籤'),
+    ('unavailable', [], '查詢失敗'),
+])
+def test_reply_reports_address_lookup(status, flags, expected):
+    address = '0x9c86f79d79dc6ef4f7b9ac6c28a836a7474cf0b0'
+    text = format_reply({'addresses': [{'address': address, 'chain_id': 56,
+                                         'status': status, 'flags': flags}]})
+    assert address in text
+    assert 'GoPlus／BNB Chain' in text
+    assert expected in text
+    assert 'https://panoviz.xyz/chainguard/' in text
+    assert len(text) <= 500
+
+
+def test_address_reply_keeps_limit_and_website_with_long_signals():
+    text = format_reply({'signals': [{'label': str(i) + '長' * 80} for i in range(3)],
+                         'addresses': [{'address': '0x' + 'a' * 40, 'chain_id': 56,
+                                        'status': 'ok', 'flags': ['phishing_activities',
+                                                                 'honeypot_related_address']}] * 2,
+                         'original_unavailable': True, 'has_images': True})
+    assert len(text) <= 500
+    assert text.endswith('https://panoviz.xyz/chainguard/')

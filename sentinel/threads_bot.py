@@ -83,6 +83,20 @@ def format_reply(result):
         "unknown": "目前資訊不足，無法確認是否安全。",
     }.get(level, "目前資訊不足，無法確認是否安全。")
     lines = ["🛡️ ChainGuard 風險初篩", title]
+    for address in result.get("addresses", [])[:2]:
+        flags = address.get("flags", [])
+        if address.get("status") != "ok":
+            outcome = "查詢失敗；無法判定"
+        elif flags:
+            labels = {
+                "phishing_activities": "釣魚活動",
+                "honeypot_related_address": "蜜罐相關",
+            }
+            outcome = "命中：" + "、".join(labels.get(flag, "其他風險標籤") for flag in flags[:2])
+        else:
+            outcome = "未命中已知風險標籤"
+        chain = "BNB Chain" if address.get("chain_id") == 56 else "鏈別未確認"
+        lines.append(f"GoPlus／{chain}：{address.get('address', '')[:42]}\n{outcome}")
     labels = list(
         dict.fromkeys(
             str(s.get("label", ""))[:35] for s in result.get("signals", []) if s.get("label")
@@ -97,8 +111,12 @@ def format_reply(result):
         lines.append("本次使用規則式備援，未由 AI 模型生成。")
     if result.get("has_images"):
         lines.append("本次未分析貼文圖片。")
-    lines.extend(["未命中標籤不代表安全；這不是犯罪認定。", "詳細查核、情緒支持與法律求助：", SITE])
-    return "\n".join(lines)
+    footer = "\n".join(["未命中標籤不代表安全；這不是犯罪認定。", "詳細查核、情緒支持與法律求助：", SITE])
+    body = "\n".join(lines)
+    budget = 500 - len(footer) - 1
+    if len(body) > budget:
+        body = body[:budget - 1] + "…"
+    return body + "\n" + footer
 
 
 class JobStore:
