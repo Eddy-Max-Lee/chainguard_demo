@@ -1,0 +1,33 @@
+[Unit]
+Description=ChainGuard public post-check and support site
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/code/demo
+EnvironmentFile=/etc/chainguard-public.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PUBLIC_COOKIE_PATH=/chainguard/
+Environment=PUBLIC_DAILY_AI_LIMIT=200
+ExecStart=/code/demo/.venv/bin/python -m uvicorn sentinel.public_app:app --host 127.0.0.1 --port 8766 --no-access-log --no-proxy-headers
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=/code/demo/.data /code/demo/.env /code/demo/.env.threads-verification /code/demo/.codex /code/demo/.agents
+MemoryMax=512M
+TasksMax=64
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

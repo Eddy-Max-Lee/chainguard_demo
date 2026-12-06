@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#152c2b" />
+    <meta
+      name="description"
+      content="貼上可疑貼文或連結，了解風險訊號，並獲得不責備的情緒支持與法律求助資訊。"
+    />
+    <title>ChainGuard｜先停一下，我們一起看</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%2326544a'/%3E%3Ctext x='9' y='29' fill='%23ead4a5' font-size='27'%3EC%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./"
+        ><span class="mark">C<span>✓</span></span
+        ><span>ChainGuard<small>防詐查核 · 安心支持</small></span></a
+      >
+      <nav>
+        <a href="#check">貼文查核</a><a href="#support">聊一聊</a
+        ><a href="#resources">求助資源 <span>↗</span></a>
+      </nav>
+      <span class="header-note"><i></i> 先查證，再行動</span>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="eyebrow">
+          <span></span> A LITTLE PAUSE. A SAFER NEXT STEP.
+        </div>
+        <h1>先停一下，<br />我們一起看<span class="gold">。</span></h1>
+        <p>
+          這篇貼文，真的值得相信嗎？<br />貼上內容或連結，讓 AI
+          陪你釐清風險。<br
+            class="mobile-break"
+          />已經遇到麻煩，也不用一個人面對。
+        </p>
+        <div class="hero-notes">
+          <span>✓ 風險訊號有依據</span><span>✓ 不責備的情緒支持</span
+          ><span>✓ 官方法律求助管道</span>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="orbit orbit-one"></div>
+          <div class="orbit orbit-two"></div>
+          <div class="art-card">
+            <span class="art-lock">◇</span>
+            <div>把判斷的時間，<br />留給自己。</div>
+            <small>YOU DESERVE A MOMENT TO CHECK.</small>
+            <div class="art-line"><span></span><span></span><span></span></div>
+          </div>
+          <div class="float-note">↗ 多問一句，少一分風險</div>
+        </div>
+      </section>
+      <div id="notice" class="notice" hidden role="alert"></div>
+      <div class="workspace">
+        <section class="check-panel panel" id="check">
+          <div class="section-top">
+            <span class="step">01</span>
+            <div>
+              <h2>把讓你不安的內容，放在這裡。</h2>
+              <p>貼文、投資邀約、私訊，或一個可疑的網址。</p>
+            </div>
+          </div>
+          <form id="check-form">
+            <label for="post">貼文文字或連結</label
+            ><textarea
+              id="post"
+              name="post"
+              rows="8"
+              maxlength="8000"
+              minlength="4"
+              required
+              placeholder="例如：投資老師說每天穩定獲利 3%，但出金前要先繳稅…&#10;&#10;也可以貼上 Threads 公開貼文連結。"
+            ></textarea>
+            <div class="input-meta">
+              <button type="button" id="example" class="subtle-button">
+                ＋ 試試展示貼文</button
+              ><span id="count">0 / 8,000</span>
+            </div>
+            <div class="consent-row">
+              <input id="consent" type="checkbox" required /><label
+                for="consent"
+                >我了解文字會傳送至 AI 服務，網址與錢包地址會送交 GoPlus
+                查詢。請勿輸入密碼、私鑰或完整身分資料。</label
+              >
+            </div>
+            <button type="submit" class="primary-button" id="check-button">
+              幫我看一下 <span>↗</span>
+            </button>
+          </form>
+          <p class="small-note">
+            網址標籤與文字風險分開判斷。無法讀取原文時，會請你補上文字。
+          </p>
+        </section>
+        <section class="result-panel panel" aria-live="polite">
+          <div id="result-empty" class="empty-result">
+            <div class="empty-icon">⌕</div>
+            <span class="eyebrow">CLARITY, BEFORE ACTION</span>
+            <h2>不急著下結論，<br />先把線索看清楚。</h2>
+            <p>
+              查核結果會顯示在這裡。<br />我們會說明看見了什麼，以及還不知道什麼。
+            </p>
+            <div class="empty-principles">
+              <span>01 / 看見話術</span><span>02 / 查詢連結</span
+              ><span>03 / 整理下一步</span>
+            </div>
+          </div>
+          <div id="result" hidden>
+            <div class="result-top">
+              <span class="eyebrow">CHECK RESULT</span
+              ><span id="result-mode" class="mode-pill"></span>
+            </div>
+            <div id="result-badge" class="result-badge"></div>
+            <h2 id="result-title"></h2>
+            <p id="result-summary" class="result-summary"></p>
+            <div id="content-note" class="content-note"></div>
+            <h3>值得注意的訊號</h3>
+            <div id="signals"></div>
+            <div id="links-section" hidden>
+              <h3>連結與地址情報</h3>
+              <div id="links"></div>
+            </div>
+            <div id="gaps"></div>
+            <div class="next-step">
+              <span>接下來，可以先這樣做</span>
+              <p>
+                先暫停付款或連接錢包，保存對話與交易紀錄；透過獨立的官方管道查證。
+              </p>
+              <a href="#support">需要有人一起釐清嗎？ <span>→</span></a>
+            </div>
+            <p id="result-notice" class="small-note"></p>
+          </div>
+        </section>
+      </div>
+      <section class="support-section" id="support">
+        <div class="support-intro">
+          <div class="eyebrow">YOU DON'T HAVE TO FACE THIS ALONE</div>
+          <h2>先照顧你，<br />再一起整理下一步。</h2>
+          <p>
+            覺得不安、自責，或不知道該怎麼報案？<br />這裡可以先聊。不需要把一切都說清楚才開口。
+          </p>
+          <div class="support-boundary">
+            <span>✳</span>
+            <p>
+              AI
+              提供情緒支持與一般法律資訊，不能取代心理師、律師或緊急服務，也不會替你報案。
+            </p>
+          </div>
+          <label class="region-label" for="region"
+            >求助地區<select id="region">
+              <option value="TW">台灣</option>
+              <option value="OTHER">其他／尚未確認</option>
+            </select></label
+          ><button id="download" class="outline-button" type="button">
+            ↓ 下載本次紀錄</button
+          ><button id="clear" class="subtle-button" type="button">
+            清除內容，重新開始
+          </button>
+          <p class="small-note">
+            會話一小時後失效，過期內容每分鐘自動清理；重啟服務會清除。AI
+            與查詢供應商依自身政策處理送出資料。下載紀錄含你的輸入，請妥善保存。
+          </p>
+        </div>
+        <div class="chat-panel panel">
+          <div class="chat-header">
+            <div>
+              <span class="chat-dot"></span><strong>ChainGuard 陪你聊</strong
+              ><small>AI 助手</small>
+            </div>
+            <span>一個問題，一個小步驟</span>
+          </div>
+          <div class="chat-modes" role="group" aria-label="聊天模式">
+            <button
+              type="button"
+              data-mode="general"
+              class="active"
+              aria-pressed="true"
+            >
+              一起釐清</button
+            ><button type="button" data-mode="emotional" aria-pressed="false">
+              我需要情緒支持</button
+            ><button type="button" data-mode="legal" aria-pressed="false">
+              我想了解法律求助
+            </button>
+          </div>
+          <div id="messages" class="messages" role="log" aria-label="聊天紀錄">
+            <div class="message assistant">
+              <span>ChainGuard</span>
+              <p class="welcome-text">你好，我在這裡。無論你是想查證一篇貼文，還是已經遇到讓你難受的事，我們都可以慢慢整理。現在最讓你擔心的是什麼？</p>
+            </div>
+          </div>
+          <div class="chat-suggestions">
+            <button type="button" data-suggestion="我好像被騙了，現在很自責。">
+              我很自責，不知道怎麼辦</button
+            ><button
+              type="button"
+              data-suggestion="我已經轉帳了，在台灣要如何保留證據和報案？"
+            >
+              已經轉帳，下一步怎麼做？
+            </button>
+          </div>
+          <form id="chat-form">
+            <label class="sr-only" for="chat-input">你的訊息</label
+            ><textarea
+              id="chat-input"
+              rows="2"
+              maxlength="2000"
+              required
+              placeholder="你可以從現在的感受，或一個問題開始…"
+            ></textarea
+            ><button type="submit" id="send" aria-label="送出訊息">↑</button>
+          </form>
+          <div class="chat-footer">
+            <span id="chat-status">請勿提供帳密、OTP 或私鑰。</span
+            ><span>心理支持 · 一般法律資訊</span>
+          </div>
+        </div>
+      </section>
+      <section class="resources" id="resources">
+        <div class="resource-heading">
+          <span class="eyebrow">VERIFIED PLACES TO TURN TO</span>
+          <h2>需要真人協助時，這些地方可以開始。</h2>
+          <p>以下為台灣官方或專業機構資源。其他地區請聯絡當地的相應機構。</p>
+        </div>
+        <div class="resource-grid">
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://www.npa.gov.tw/ch/app/data/view?id=19146&amp;module=wg036&amp;serno=97fe77b6-c153-443d-94bc-196a8d4447b2"
+            ><span>反詐諮詢與報案</span>
+            <h3>警政署 · 165 <b>↗</b></h3>
+            <p>
+              有詐騙疑慮，保存事證並向警方求助。若已付款，也請立即聯絡原付款機構。
+            </p></a
+          ><a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://www.laf.org.tw/tel-ext"
+            ><span>了解法律求助管道</span>
+            <h3>法律扶助基金會 <b>↗</b></h3>
+            <p>
+              查詢法律諮詢、申請資格與適用的服務；案件結果與款項追回無法保證。
+            </p></a
+          ><a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://wellbeing.mohw.gov.tw/kid/pstunt/3/3329"
+            ><span>照顧情緒與心理復原</span>
+            <h3>衛福部 · 心快活 <b>↗</b></h3>
+            <p>
+              理解受騙後的感受，尋找支持。若有立即安全危險，請聯絡當地緊急服務。
+            </p></a
+          >
+        </div>
+      </section>
+      <footer>
+        <a href="./" class="footer-brand"
+          >ChainGuard<span>先查證，也先照顧你。</span></a
+        >
+        <p>
+          風險初篩不是犯罪認定。未命中標籤，不代表安全。<br />官方資源核對：2026-12-06
+          · 隱私：會話隔離，不公開你的貼文與聊天。
+        </p>
+        <span class="footer-tag">A SAFER NEXT STEP.</span>
+      </footer>
+    </main>
+  </body>
+</html>

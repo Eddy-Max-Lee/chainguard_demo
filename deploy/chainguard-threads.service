@@ -1,0 +1,33 @@
+[Unit]
+Description=ChainGuard Threads mention and reply worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/code/demo
+EnvironmentFile=/etc/chainguard-threads.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=THREADS_BOT_USERNAME=chainguard_demo
+Environment=THREADS_DAILY_REPLY_LIMIT=30
+StateDirectory=chainguard-threads
+StateDirectoryMode=0700
+ExecStart=/code/demo/.venv/bin/python -m sentinel.threads_bot
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=60
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+InaccessiblePaths=/code/demo/.data /code/demo/.env /code/demo/.codex /code/demo/.agents
+MemoryMax=384M
+TasksMax=48
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1 @@
+"""ChainGuard Sentinel sandbox application."""

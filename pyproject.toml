@@ -1,0 +1,32 @@
+[project]
+name = "chainguard-sentinel"
+version = "0.1.0"
+description = "Sandbox withdrawal fraud intervention demo"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography>=51.0.1",
+    "fastapi>=0.135,<0.136",
+    "httpx>=0.28,<0.29",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.55.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = [".codex", ".agents", "aidlc", ".tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
