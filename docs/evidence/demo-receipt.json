@@ -1,0 +1,64 @@
+{
+  "case": {
+    "id": "chainguard-readme-demo",
+    "amount": "5000",
+    "asset": "USDT",
+    "status": "manual_review",
+    "mode": "simulated"
+  },
+  "events": [
+    {
+      "case_id": "chainguard-readme-demo",
+      "seq": 1,
+      "kind": "tool_result",
+      "timestamp": "2026-12-06T17:07:17.975023+00:00",
+      "payload": {
+        "provider": "GoPlus",
+        "mode": "simulated",
+        "flags": [
+          "phishing_activities"
+        ]
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "36f2b895fa2dca7c6a5f3bb6f5d76c42da020ca3e01b266d85b99f466ad49c6b"
+    },
+    {
+      "case_id": "chainguard-readme-demo",
+      "seq": 2,
+      "kind": "human_review",
+      "timestamp": "2026-12-06T17:07:17.975079+00:00",
+      "payload": {
+        "reviewer": "demo-reviewer",
+        "decision": "manual_review",
+        "reason": "Synthetic documentation example"
+      },
+      "prev_hash": "36f2b895fa2dca7c6a5f3bb6f5d76c42da020ca3e01b266d85b99f466ad49c6b",
+      "hash": "8e0231fa1b4d461fc744f03210326245a8afc09f5a898c116384b9d49f343dfa"
+    },
+    {
+      "case_id": "chainguard-readme-demo",
+      "seq": 3,
+      "kind": "snapshot",
+      "timestamp": "2026-12-06T17:07:17.975099+00:00",
+      "payload": {
+        "case": {
+          "id": "chainguard-readme-demo",
+          "amount": "5000",
+          "asset": "USDT",
+          "status": "manual_review",
+          "mode": "simulated"
+        }
+      },
+      "prev_hash": "8e0231fa1b4d461fc744f03210326245a8afc09f5a898c116384b9d49f343dfa",
+      "hash": "eb13334e784510b338fbbeb74db0c0745a63a83205fb93ae9b56fbd17e83fea6"
+    }
+  ],
+  "receipt": {
+    "case_id": "chainguard-readme-demo",
+    "event_count": 3,
+    "head": "eb13334e784510b338fbbeb74db0c0745a63a83205fb93ae9b56fbd17e83fea6",
+    "signature": "KIZ4Yl3Fa3WL2QXMpfVTsD+Ifk8Jz/fJoRIu59elZ1mlq8xazbqjlW2beoao59g1yEidEDF2gJjGa0A3JsNaDw==",
+    "public_key": "ZQbKdIkFvO9Qfn7mCEgDI6d09uMhEe1Q7uSZ0mJwJgA=",
+    "algorithm": "Ed25519/SHA-256"
+  }
+}

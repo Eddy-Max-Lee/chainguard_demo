@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" role="img" aria-labelledby="title desc">
+  <title id="title">ChainGuard — Pause. Verify. Continue.</title>
+  <desc id="desc">Threads risk checks, contextual support, and verifiable records. Deep green and gold shield connected to a three-step verification flow.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#102e29"/><stop offset="1" stop-color="#1f4e40"/></linearGradient>
+    <linearGradient id="shield" x2="0" y2="1"><stop stop-color="#ecd7a4"/><stop offset="1" stop-color="#b8924c"/></linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#b2cfba" stroke-opacity=".07"/></pattern>
+  </defs>
+  <rect width="1600" height="500" rx="24" fill="url(#bg)"/>
+  <rect width="1600" height="500" rx="24" fill="url(#grid)"/>
+  <circle cx="1300" cy="170" r="300" fill="none" stroke="#d9c99f" stroke-opacity=".12"/>
+  <circle cx="1300" cy="170" r="230" fill="none" stroke="#d9c99f" stroke-opacity=".10"/>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <rect x="72" y="61" width="181" height="29" rx="14" fill="#d9c99f" fill-opacity=".12" stroke="#d9c99f" stroke-opacity=".3"/>
+    <circle cx="89" cy="76" r="4" fill="#e0cc97"/>
+    <text x="102" y="81" font-size="12" letter-spacing="2" fill="#ead9b0">HACKATHON MVP</text>
+    <text x="68" y="194" font-size="88" font-weight="700" letter-spacing="-3" fill="#f2f6ee">ChainGuard<tspan fill="#d8be80">.</tspan></text>
+    <text x="73" y="253" font-size="30" fill="#e4d0a0">Pause. Verify. Continue.</text>
+    <text x="73" y="305" font-size="22" fill="#c5d9cb">Scam risk checks that keep the conversation going.</text>
+    <path d="M74 350H736" stroke="#c0d2bb" stroke-opacity=".25"/>
+    <text x="73" y="387" font-size="14" letter-spacing="2" fill="#afc9b5">THREADS + WEB</text>
+    <circle cx="271" cy="381" r="2" fill="#d8be80"/>
+    <text x="291" y="387" font-size="14" letter-spacing="2" fill="#afc9b5">AI + GOPLUS</text>
+    <circle cx="476" cy="381" r="2" fill="#d8be80"/>
+    <text x="495" y="387" font-size="14" letter-spacing="2" fill="#afc9b5">ED25519 AUDIT</text>
+    <text x="73" y="451" font-size="13" letter-spacing="1" fill="#9ab5a3">RISK TRIAGE / CONTEXTUAL SUPPORT / VERIFIABLE RECORDS</text>
+    <path d="M1190 85L1307 130V220C1307 292 1258 337 1190 364C1122 337 1073 292 1073 220V130Z" fill="#12372d" stroke="url(#shield)" stroke-width="3"/>
+    <path d="M1190 108L1285 145V218C1285 276 1249 315 1190 341C1131 315 1095 276 1095 218V145Z" fill="url(#shield)" fill-opacity=".08" stroke="#d8be80" stroke-opacity=".3"/>
+    <path d="M1143 214L1177 248L1240 176" fill="none" stroke="url(#shield)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M946 414H1434" stroke="#9fbcaa" stroke-opacity=".55" stroke-width="2"/>
+    <g fill="#183d32" stroke="#cbb67e" stroke-width="2"><circle cx="966" cy="414" r="8"/><circle cx="1190" cy="414" r="8"/><circle cx="1414" cy="414" r="8"/></g>
+    <g fill="#d6e4d8" font-size="14" text-anchor="middle"><text x="966" y="450">MENTION</text><text x="1190" y="450">VERIFY</text><text x="1414" y="450">CONTINUE</text></g>
+  </g>
+</svg>
