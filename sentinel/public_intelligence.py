@@ -9,8 +9,11 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 
+from .analysis_summary import final_summary
+from .fact_check import FactChecker
 from .providers import CareAgent, GoPlus
 from .risk import SIGNALS, extract_signals
+from .wallet_addresses import extract_addresses
 
 SOURCES = [
     {
@@ -181,6 +184,7 @@ class PublicIntelligence:
         self.agent = CareAgent(config, client=client)
         self.client = client or httpx.Client(timeout=10, follow_redirects=False)
         self.checker = LinkChecker(self.client)
+        self.fact_checker = FactChecker(config, self.client)
         self.addresses = GoPlus(
             config.get("GO_PLUS_LAB_API_KEY", ""),
             config.get("GO_PLUS_LAB_APP_SECRET", ""),
@@ -234,13 +238,33 @@ class PublicIntelligence:
                 checks = list(dict.fromkeys([*checks, *extra]))[:3]
             else:
                 fetch_notice = "未能取得 Threads 原文，請貼上貼文文字；目前只查詢連結標籤。"
-        with ThreadPoolExecutor(max_workers=3) as executor:
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            fact_future = executor.submit(self.fact_checker.check, analyzed_text)
             links = list(executor.map(self.checker.lookup, checks))
+            fact = fact_future.result()
         addresses = []
-        all_addresses = list(dict.fromkeys(re.findall(r"0x[a-fA-F0-9]{40}\b", analyzed_text)))
-        for address in all_addresses[:2]:
-            result = self.addresses.lookup(address)
-            addresses.append({k: v for k, v in result.items() if k != "raw"})
+        all_addresses = extract_addresses(analyzed_text)
+        queried = 0
+        for descriptor in all_addresses:
+            result = {**descriptor, "provider": "格式辨識", "flags": [], "chain_id": None}
+            if descriptor["validation"] == "checksum_invalid":
+                result.update(
+                    status="invalid", notice="已辨識疑似地址，但校驗碼不符；請核對原始地址。"
+                )
+            elif descriptor["kind"] != "evm":
+                result.update(
+                    status="unsupported",
+                    notice="已辨識地址格式；此鏈風險查詢尚未支援，不能判定安全。",
+                )
+            elif queried >= 2:
+                result.update(
+                    status="not_checked", notice="已辨識地址；本次即時查詢額度已滿，尚未查核。"
+                )
+            else:
+                queried += 1
+                lookup = self.addresses.lookup(descriptor["address"])
+                result = {**{k: v for k, v in lookup.items() if k != "raw"}, **descriptor}
+            addresses.append(result)
         signals, mode = [], "rules_fallback"
         summary = "目前資訊不足以確認是否涉及詐騙。請先獨立查證對方身分，勿急著付款或連接錢包。"
         if status != "link_only":
@@ -290,6 +314,8 @@ class PublicIntelligence:
             gaps.append("本次最多檢查 3 個連結，其餘未檢查。")
         if len(all_addresses) > 2:
             gaps.append("本次最多查詢 2 個地址，其餘未查詢。")
+        if fact.get("status") != "completed" or not fact.get("evidence_available"):
+            gaps.append(fact.get("notice", "事實查核未完成或證據不足。"))
         return {
             "level": level,
             "title": {
@@ -298,6 +324,16 @@ class PublicIntelligence:
                 "unknown": "目前無法確認是否安全",
             }[level],
             "summary": summary,
+            "final_summary": final_summary(addresses, signals, fact),
+            "topic": "crypto"
+            if addresses
+            or re.search(
+                r"加密貨幣|虛擬貨幣|區塊鏈|Web3|USDT|USDC|比特幣|Bitcoin|Ethereum",
+                analyzed_text,
+                re.I,
+            )
+            else "general",
+            "fact_check": fact,
             "signals": signals,
             "links": links,
             "addresses": addresses,
@@ -347,9 +383,12 @@ class PublicIntelligence:
                     )
                 else:
                     outcome = "未命中已知標籤，不代表安全"
-                parts.append(
-                    f"{address.get('address', '')}（先前 GoPlus 查詢範圍：{scope}）：{outcome}。"
+                provider_note = (
+                    "先前 GoPlus 查詢範圍：" + scope
+                    if address.get("status") == "ok" or address.get("provider") == "GoPlus"
+                    else address.get("format_label", "地址格式辨識；尚未完成情報查詢")
                 )
+                parts.append(f"{address.get('address', '')}（{provider_note}）：{outcome}。")
             parts.extend(context.get("data_gaps", [])[:2])
             if context.get("addresses"):
                 if context.get("claimed_chain"):
@@ -373,6 +412,8 @@ class PublicIntelligence:
                 "claimed_chain": context.get("claimed_chain"),
                 "public_channel": context.get("public_channel"),
                 "data_gaps": context.get("data_gaps", []),
+                "fact_check": context.get("fact_check"),
+                "final_summary": context.get("final_summary"),
             }
             if context
             else None
@@ -413,7 +454,7 @@ class PublicIntelligence:
             guarded_reply = reply
             for address in (context or {}).get("addresses", []):
                 value = address.get("address", "")
-                if re.fullmatch(r"0x[a-fA-F0-9]{40}", value):
+                if value and any(a["address"] == value for a in extract_addresses(value)):
                     guarded_reply = guarded_reply.replace(value, "〈案件地址〉")
             # Fail back to curated guidance when the model invents links, legal articles, or guarantees.
             if not re.search(

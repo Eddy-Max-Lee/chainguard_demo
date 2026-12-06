@@ -95,7 +95,13 @@ def format_reply(result):
     lines = ["🛡️ ChainGuard 風險初篩", title]
     for address in result.get("addresses", [])[:2]:
         flags = address.get("flags", [])
-        if address.get("status") != "ok":
+        if address.get("status") in {"unsupported", "not_checked", "invalid"}:
+            outcome = {
+                "unsupported": "已辨識；此鏈查詢尚未支援",
+                "not_checked": "已辨識；尚未查詢",
+                "invalid": "疑似地址校驗碼不符",
+            }[address["status"]]
+        elif address.get("status") != "ok":
             outcome = "查詢失敗；無法判定"
         elif flags:
             labels = {
@@ -106,7 +112,14 @@ def format_reply(result):
         else:
             outcome = "未命中已知風險標籤"
         chain = "BNB Chain" if address.get("chain_id") == 56 else "鏈別未確認"
-        lines.append(f"GoPlus／{chain}：{address.get('address', '')[:42]}\n{outcome}")
+        provider = (
+            "GoPlus／" + chain
+            if address.get("provider") == "GoPlus" or address.get("chain_id") == 56
+            else address.get("format_label", "地址格式辨識")
+        )
+        value = address.get("address", "")
+        display = value if len(value) <= 44 else value[:12] + "…" + value[-8:]
+        lines.append(f"{provider}：{display}\n{outcome}")
     labels = list(
         dict.fromkeys(
             str(s.get("label", ""))[:35] for s in result.get("signals", []) if s.get("label")
@@ -127,6 +140,7 @@ def format_reply(result):
     )
     footer = "\n".join(
         [
+            *(["總結：" + result["final_summary"]] if result.get("final_summary") else []),
             "未命中標籤不代表安全；這不是犯罪認定。",
             "繼續這次查核｜" + action if continuation else "詳細查核、情緒支持與法律求助：",
             continuation or SITE,

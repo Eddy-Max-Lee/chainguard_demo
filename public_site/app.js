@@ -135,6 +135,7 @@ function renderAnalysis(data) {
       node("code", link.url || link.address),
       node("span", link.provider || "GoPlus", "provider"),
     );
+    if (link.format_label) row.append(node("p", link.format_label, "small-note"));
     row.append(
       node(
         "p",
@@ -157,6 +158,36 @@ function renderAnalysis(data) {
   $("pending-checks").replaceChildren(
     ...(data.pending_checks || []).map((text) => node("li", text)),
   );
+  $("final-summary-section").hidden = !data.final_summary;
+  $("final-summary").textContent = data.final_summary || "";
+  const fact = data.fact_check;
+  $("fact-section").hidden = !fact;
+  $("fact-sources").replaceChildren();
+  $("fact-feedback").textContent = fact?.feedback || "";
+  $("fact-scores").textContent = "";
+  if (fact) {
+    const verdicts = {supported:"證據支持", mostly_supported:"證據大致支持", mixed:"證據並存",
+      mostly_refuted:"證據大致反駁", refuted:"證據反駁", insufficient_evidence:"證據不足"};
+    $("fact-status").textContent = fact.notice || (fact.status === "completed"
+      ? `vTaiwan 服務判斷：${verdicts[fact.verdict] || "證據不足"}。`
+      : "事實查核尚未完成。");
+    if (fact.status === "completed") {
+      $("fact-scores").textContent =
+        `證據支持分數：${fact.factuality ?? "未知"}（不是真實機率）；信心分數：${fact.confidence ?? "未知"}。`;
+      if (fact.reported_verdict && fact.reported_verdict !== fact.verdict)
+        $("fact-scores").textContent += `服務原判：${verdicts[fact.reported_verdict] || "未分類"}；因證據或信心不足，仍列為證據不足。`;
+    }
+    for (const source of fact.sources || []) {
+      try {
+        const u = new URL(source.url);
+        if (u.protocol !== "https:" || u.username || u.password) continue;
+        const label = source.type === "cofacts_human" ? "人工查核／引用來源" : "AI 查核／引用來源";
+        const a = node("a", `${label} · ${u.hostname} ↗`);
+        a.href = u.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+        $("fact-sources").append(a);
+      } catch (_) { /* Invalid external evidence URLs are never rendered. */ }
+    }
+  }
 }
 
 function leaveCase() {

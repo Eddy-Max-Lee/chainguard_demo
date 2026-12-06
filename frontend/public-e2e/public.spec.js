@@ -164,3 +164,21 @@ test('延續 Threads 公開追問並清楚區分網站私人訊息', async ({pag
   await expect(page.locator('#messages')).toContainText('Threads 公開回覆');
   await expect(page.locator('#continuation-note')).toContainText('私人聊天不會分享');
 });
+
+test('多種地址、事實查核證據與最後總結分開呈現', async ({page}) => {
+  await page.route('**/chainguard/api/session',route=>route.fulfill({json:route.request().method()==='GET'?{
+    analysis:{level:'high',title:'風險待查',summary:'文字風險初篩',mode:'llm',model:'test',signals:[],links:[],
+      addresses:[{address:'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',kind:'tron',format_label:'TRON Base58Check',status:'unsupported',provider:'格式辨識',notice:'此鏈風險查詢尚未支援'}],
+      data_gaps:['部分地址尚未查核'],content_status:'pasted_text',
+      final_summary:'辨識 1 個地址，情報查核未完成。事實查核：證據反駁（服務判斷）。',
+      fact_check:{status:'completed',verdict:'refuted',reported_verdict:'refuted',evidence_available:true,
+        factuality:0.1,confidence:0.9,feedback:'有可引用證據，仍需核對脈絡。',
+        sources:[{url:'https://cofacts.tw/article/example',type:'cofacts_human'}]}},messages:[]}:{ready:true}}));
+  await page.goto('./');
+  await expect(page.locator('#links')).toContainText('TJRabPr');
+  await expect(page.locator('#links')).toContainText('尚未支援');
+  await expect(page.locator('#fact-section')).toContainText('證據反駁');
+  await expect(page.locator('#fact-sources a')).toHaveAttribute('href','https://cofacts.tw/article/example');
+  await expect(page.locator('#fact-scores')).toContainText('不是真實機率');
+  await expect(page.locator('#final-summary')).toContainText('辨識 1 個地址');
+});

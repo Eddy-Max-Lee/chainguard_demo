@@ -14,24 +14,32 @@ from pathlib import Path
 def continuation_context(analysis):
     pending = list(analysis.get("data_gaps", []))
     addresses = analysis.get("addresses", [])
-    claimed_chain = (
-        "BNB Smart Chain（BEP20）"
-        if re.search(
-            r"\bBNB(?:\s+Smart)?\s+Chain\b|\bBEP[- ]?20\b|\bBSC\b|幣安智能鏈",
-            analysis.get("analyzed_text", ""),
-            re.I,
-        )
-        else None
-    )
+    claims = [
+        label
+        for pattern, label in [
+            (
+                r"\bBNB(?:\s+Smart)?\s+Chain\b|\bBEP[- ]?20\b|\bBSC\b|幣安智能鏈",
+                "BNB Smart Chain（BEP20）",
+            ),
+            (r"\bTRON\b|\bTRC[- ]?20\b|波場", "TRON（TRC20）"),
+            (r"\bSolana\b", "Solana"),
+            (r"\bEthereum\b|以太坊", "Ethereum"),
+            (r"\bBitcoin\b|比特幣", "Bitcoin"),
+        ]
+        if re.search(pattern, analysis.get("analyzed_text", ""), re.I)
+    ]
+    claimed_chain = claims[0] if len(claims) == 1 else None
     if addresses:
-        pending.append("確認實際轉帳所使用的鏈；BNB Chain 查詢範圍不代表原文已確認鏈別。")
+        pending.append("確認實際轉帳所使用的鏈；格式辨識與情報查詢範圍不代表已確認實際鏈別。")
         for address in addresses:
             if address.get("status") != "ok":
                 pending.append(f"補查地址情報：{address['address']}（尚未確認）。")
         address = addresses[0]["address"]
         short = address[:6] + "…" + address[-4:]
         content = f"接續剛才的查核，我們先確認 {short} 所在的鏈與相關情報。"
-        if addresses[0].get("status") != "ok":
+        if addresses[0].get("status") == "unsupported":
+            content += "已辨識地址格式，但此鏈風險查詢尚未支援。"
+        elif addresses[0].get("status") != "ok":
             content += "地址查核狀態尚未確認。"
         elif addresses[0].get("flags"):
             content += (
@@ -110,6 +118,9 @@ class HandoffStore:
             "notice",
             "original_unavailable",
             "has_images",
+            "final_summary",
+            "fact_check",
+            "topic",
         }
         analysis = {k: v for k, v in analysis.items() if k in keys}
         context = continuation_context(analysis)

@@ -65,3 +65,27 @@ def test_opening_uses_chain_already_stated_in_original(tmp_path):
     assert "原文標示" in opening
     assert "哪條鏈" not in opening
     assert "已經轉帳" in opening
+
+
+def test_tron_case_opening_does_not_claim_bnb_was_queried(tmp_path):
+    token = HandoffStore(tmp_path / "cases.sqlite3").create(
+        {
+            "analyzed_text": "TRON 地址 TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+            "addresses": [
+                {
+                    "address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "kind": "tron",
+                    "status": "unsupported",
+                    "chain_id": None,
+                    "flags": [],
+                }
+            ],
+            "fact_check": {"status": "not_configured"},
+            "final_summary": "事實查核未完成。",
+        }
+    )
+    snapshot = HandoffStore(tmp_path / "cases.sqlite3").get(token)
+    assert "BNB" not in snapshot["opening"]["content"]
+    assert snapshot["analysis"]["claimed_chain"] == "TRON（TRC20）"
+    assert snapshot["analysis"]["fact_check"]["status"] == "not_configured"
+    assert snapshot["analysis"]["final_summary"]

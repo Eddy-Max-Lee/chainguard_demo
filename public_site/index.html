@@ -93,7 +93,7 @@
             <div class="consent-row">
               <input id="consent" type="checkbox" required /><label
                 for="consent"
-                >我了解文字會傳送至 AI 服務，網址與錢包地址會送交 GoPlus
+                >我了解文字會傳送至 AI 服務；事實查核啟用後也會送交 vTaiwan，網址與支援的地址會送交 GoPlus
                 查詢。請勿輸入密碼、私鑰或完整身分資料。</label
               >
             </div>
@@ -134,10 +134,21 @@
               <div id="links"></div>
             </div>
             <div id="gaps"></div>
+            <section id="fact-section" hidden>
+              <h3>事實查核</h3>
+              <p id="fact-status"></p>
+              <p id="fact-feedback"></p>
+              <p id="fact-scores" class="small-note"></p>
+              <div id="fact-sources" class="message-sources"></div>
+            </section>
             <div id="pending-section" hidden>
               <h3>這次接著確認</h3>
               <ul id="pending-checks"></ul>
             </div>
+            <section id="final-summary-section" class="next-step" hidden>
+              <h3>綜合總結</h3>
+              <p id="final-summary"></p>
+            </section>
             <div class="next-step">
               <span>接下來，可以先這樣做</span>
               <p>

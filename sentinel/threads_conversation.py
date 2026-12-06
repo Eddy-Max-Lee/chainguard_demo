@@ -3,6 +3,7 @@
 import re
 
 from .public_intelligence import LEGAL_REQUEST_RE, URL_RE
+from .wallet_addresses import address_key, extract_addresses
 
 
 def question_text(text, username):
@@ -49,8 +50,8 @@ def analysis_request(question):
 def needs_refresh(question, analysis):
     if re.search(r"重查|再查|重新查|重新分析|更新情報|即時查", question):
         return True
-    known_addresses = {a.get("address", "").lower() for a in analysis.get("addresses", [])}
-    if any(a.lower() not in known_addresses for a in re.findall(r"0x[a-fA-F0-9]{40}\b", question)):
+    known_addresses = {address_key(a) for a in analysis.get("addresses", [])}
+    if any(address_key(a) not in known_addresses for a in extract_addresses(question)):
         return True
     known_urls = {a.get("url") for a in analysis.get("links", [])}
     return any(url not in known_urls for url in URL_RE.findall(question))
