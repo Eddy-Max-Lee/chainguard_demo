@@ -577,3 +577,50 @@ def test_payment_followup_routes_to_incident_help():
     from sentinel.threads_conversation import support_mode
 
     assert support_mode("我已經轉帳了，接下來怎麼辦？") == "legal"
+
+
+def test_image_only_original_ocr_enters_analysis_and_snapshot_without_cdn_url(tmp_path):
+    class OCR:
+        def read_url(self, url):
+            assert url == 'https://scontent.cdninstagram.com/image?private-signature=secret'
+            return {'status':'completed','text':'保證獲利，先繳稅才能出金','engine':'Tesseract'}
+    bot, graph, analysis, _ = setup(tmp_path, image_ocr=OCR())
+    get=graph.get
+    graph.get=lambda path,**kw: ({'id':'222','text':'','media_type':'IMAGE','media_url':'https://scontent.cdninstagram.com/image?private-signature=secret','username':'demo_author'} if path=='222' else get(path,**kw))
+    result=bot.analyze_original({'parent':'222'})
+    assert '保證獲利' in analysis.calls[0]
+    assert not result.get('original_unavailable')
+    assert result['ocr']['completed'] == 1
+    snapshot=bot.handoffs.get(bot.handoffs.create(result))
+    assert snapshot['analysis']['ocr']['completed'] == 1
+    assert 'private-signature' not in str(snapshot)
+    assert 'OCR' in format_reply(result)
+    assert '本次未分析貼文圖片' not in format_reply(result)
+
+
+def test_failed_image_ocr_keeps_original_text_and_marks_gap(tmp_path):
+    class OCR:
+        def read_url(self, _):
+            return {'status':'unavailable','text':''}
+    bot, graph, analysis, _ = setup(tmp_path, image_ocr=OCR())
+    get=graph.get
+    graph.get=lambda path,**kw: ({'id':'222','text':'先繳稅才能出金','media_type':'IMAGE','media_url':'https://scontent.cdninstagram.com/image'} if path=='222' else get(path,**kw))
+    result=bot.analyze_original({'parent':'222'})
+    assert analysis.calls == ['先繳稅才能出金']
+    assert result['ocr']['status'] == 'unavailable'
+    assert any('圖片' in gap for gap in result['data_gaps'])
+
+
+def test_carousel_budget_keeps_later_image_evidence_and_marks_truncation(tmp_path):
+    class OCR:
+        def read_url(self, url):
+            return {'status':'completed','text': 'A'*7000 if url.endswith('/1') else '轉帳前先繳稅 0x'+'1'*40}
+    bot, graph, analysis, _ = setup(tmp_path,image_ocr=OCR())
+    get=graph.get
+    graph.get=lambda path,**kw: ({'id':'222','text':'','media_type':'CAROUSEL_ALBUM','children':{'data':[{'media_type':'IMAGE','media_url':'https://scontent.cdninstagram.com/'+str(i)} for i in [1,2,3]]}} if path=='222' else get(path,**kw))
+    result=bot.analyze_original({'parent':'222'})
+    assert '轉帳前先繳稅' in analysis.calls[0]
+    assert len(analysis.calls[0]) <=8000
+    assert result['ocr']['truncated'] is True
+    assert result['ocr']['status'] == 'partial'
+    assert any('截' in gap for gap in result['data_gaps'])

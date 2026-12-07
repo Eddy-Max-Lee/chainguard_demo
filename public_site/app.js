@@ -24,6 +24,10 @@ function showError(action, text) {
     $("form-error").textContent = text;
     $("form-error").hidden = false;
     $("form-error").scrollIntoView({ behavior: "smooth", block: "center" });
+  } else if (action === "ocr") {
+    $("image-ocr-status").textContent = "";
+    $("ocr-error").textContent = text;
+    $("ocr-error").hidden = false;
   } else if (action === "chat") {
     $("chat-status").textContent = text;
     $("chat-status").classList.add("is-error");
@@ -38,6 +42,7 @@ function showError(action, text) {
 function clearErrors() {
   notice("");
   for (const id of [
+    "ocr-error",
     "lookup-error",
     "flag-error",
     "appeal-error",
@@ -50,6 +55,9 @@ function clearErrors() {
 function setBusy(value, action) {
   busy = value;
   for (const id of [
+    "image-input",
+    "image-ocr-button",
+    "image-remove",
     "lookup-button",
     "flag-button",
     "appeal-button",
@@ -67,7 +75,7 @@ function setBusy(value, action) {
   $("send").textContent = value && action === "chat" ? "…" : "↑";
   if (!$("chat-status").classList.contains("is-error"))
     $("chat-status").textContent = value
-      ? "正在處理，AI 回覆通常需要 10–40 秒…"
+      ? action === "ocr" ? "正在辨識圖片文字…" : "正在處理，AI 回覆通常需要 10–40 秒…"
       : "訊息會傳送至 AI 服務。";
   document.body.classList.toggle("is-busy", value);
 }
@@ -404,7 +412,9 @@ function renderAnalysis(data) {
 
   $("result-notice").textContent = data.notice || "";
   $("content-note").textContent = {
-    pasted_text: "分析範圍：你貼上的文字；未分析圖片。",
+    pasted_text: "分析範圍：你送出的文字（可能包含經你核對的 OCR 文字）；未判斷圖片真偽。",
+    image_ocr_text: "分析範圍：圖片 OCR 辨識文字；可能有誤字或遺漏，未判斷圖片真偽。",
+    text_and_image_ocr: "分析範圍：貼文文字與圖片 OCR 辨識文字；可能有誤字或遺漏，未判斷圖片真偽。",
     link_only: "分析範圍：僅查詢連結標籤，未讀取原文。",
     public_threads_metadata:
       "分析範圍：Threads 公開描述；可能不含全文、圖片或留言。",
@@ -412,6 +422,17 @@ function renderAnalysis(data) {
       "尚未取得原文；目前只能接續待查線索，請補上公開貼文內容。",
     cached_entity: "分析範圍：先前查核情報；本次未重新查詢或執行新的事實查核。",
   }[data.content_status];
+  const ocr = data.ocr;
+  $("image-ocr-provenance").hidden = !ocr;
+  if (ocr) {
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : "未提供";
+    const incomplete = ocr.status === "partial" || ocr.status === "unavailable"
+      ? "部分或全部圖片未取得文字，不能據此排除風險。"
+      : "辨識文字仍可能有誤字或遺漏。";
+    $("image-ocr-provenance").textContent = `圖片文字來源：Tesseract；共 ${count(ocr.total)} 張圖片，已嘗試 ${count(ocr.attempted)} 張、成功辨識 ${count(ocr.completed)} 張。${incomplete}請對照原圖核對錢包地址、帳號與數字；這不代表已查證圖片真偽。${ocr.notice || ""}`;
+  } else {
+    $("image-ocr-provenance").textContent = "";
+  }
   const stage = renderStages(data);
   $("urgent").hidden = !(data.level === "high" || stage === "locked");
   setPaidTab(false);
@@ -630,6 +651,81 @@ function showLoading(on) {
     $("result-empty").hidden = !!analysis;
   }
 }
+
+// 圖片原始資料只留在目前頁面的記憶體，辨識必須另外送出。
+let selectedImage = "", imageReadVersion = 0;
+function resetImage() {
+  imageReadVersion++;
+  selectedImage = "";
+  $("image-input").value = "";
+  $("image-preview").removeAttribute("src");
+  $("image-preview-wrap").hidden = true;
+  $("image-ocr-copy").hidden = true;
+  $("image-ocr-text").value = "";
+  $("image-ocr-status").textContent = "";
+  $("ocr-error").textContent = "";
+  $("ocr-error").hidden = true;
+}
+function selectImage(file) {
+  if (busy || !file) return;
+  resetImage();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    return showError("ocr", "請選擇 JPEG、PNG 或 WEBP 圖片，一次一張。");
+  if (!file.size || file.size > 4 * 1024 * 1024)
+    return showError("ocr", "圖片上限為 4 MiB，請縮小後再選擇。");
+  const version = imageReadVersion;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (version !== imageReadVersion) return;
+    selectedImage = String(reader.result);
+    $("image-preview").src = selectedImage;
+    $("image-preview-wrap").hidden = false;
+    $("image-ocr-status").textContent = "圖片已備妥，尚未上傳。勾選同意後，按「辨識圖片文字」。";
+  };
+  reader.onerror = () => {
+    if (version === imageReadVersion) showError("ocr", "圖片讀取失敗，請重新選擇。");
+  };
+  reader.readAsDataURL(file);
+}
+$("image-input").addEventListener("change", e => {
+  const files = e.target.files;
+  if (files.length > 1) return showError("ocr", "一次只能辨識一張圖片。");
+  selectImage(files[0]);
+});
+$("post").addEventListener("paste", e => {
+  const images = [...(e.clipboardData?.items || [])].filter(item => item.kind === "file" && item.type.startsWith("image/"));
+  if (!images.length) return;
+  e.preventDefault();
+  if (busy) return;
+  if (images.length > 1) return showError("ocr", "一次只能辨識一張圖片。");
+  selectImage(images[0].getAsFile());
+});
+$("image-remove").addEventListener("click", () => { if (!busy) resetImage(); });
+$("image-ocr-button").addEventListener("click", () => {
+  if (busy || !selectedImage) return;
+  if (!$("consent").checked) {
+    $("consent").focus();
+    return showError("ocr", "請先勾選下方的同意說明，才能送出圖片辨識。");
+  }
+  task("ocr", async () => {
+    $("image-ocr-status").textContent = "正在辨識圖片文字，請稍候…";
+    const result = await api("ocr", { image: selectedImage, consent: true });
+    if (result.status !== "completed" || typeof result.text !== "string" || !result.text.trim())
+      throw new Error(result.status === "empty" ? "未辨識出文字；這不代表安全。請換一張清晰圖片，或手動輸入內容。" : "圖片辨識暫時無法完成；這不代表安全。請稍後再試，或手動輸入內容。");
+    const text = result.text.trim();
+    $("image-ocr-text").value = text;
+    const current = $("post").value;
+    const combined = current + (current ? "\n\n" : "") + "【圖片 OCR 辨識文字，請核對】\n" + text;
+    if (combined.length > 8000) {
+      $("image-ocr-copy").hidden = false;
+      throw new Error("加上辨識文字後超過 8,000 字，未加入內容欄。請從下方複製需要的文字，核對並縮短後再查核。");
+    }
+    $("post").value = combined;
+    $("post").dispatchEvent(new Event("input"));
+    $("image-ocr-copy").hidden = true;
+    $("image-ocr-status").textContent = "辨識文字已加入內容欄，可自行修改。請核對文字與地址，再送出查核。" + (result.truncated ? " 注意：辨識文字已截短，請拆圖補查剩餘內容。" : "");
+  });
+});
 
 // 8 自訂表單驗證：錯誤寫在欄位旁邊
 function validateCheckForm() {
@@ -907,6 +1003,7 @@ $("clear-yes").addEventListener("click", () =>
     leaveCase();
     analysis = null;
     transcript = [];
+    resetImage();
     $("post").value = "";
     $("consent").checked = false;
     $("post").dispatchEvent(new Event("input"));

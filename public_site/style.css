@@ -2122,3 +2122,14 @@ select:hover {
 .brand, .footer-brand { min-height: 44px; display: inline-flex; align-items: center; }
 
 .icon-definitions { position: absolute; }
+
+/* 圖片辨識沿用手冊的暖色與控制元件。 */
+.image-ocr { margin: 18px 0; padding: 16px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--bg); }
+.image-ocr h3 { font-size: 16px; margin: 0; }
+.image-ocr .small-note { margin: 8px 0 12px; }
+.image-file-label { display: block; font-size: 14px; }
+#image-input { width: 100%; max-width: 100%; font-size: 14px; padding: 8px 0; }
+#image-preview { display: block; max-width: 100%; max-height: 240px; object-fit: contain; margin: 12px auto; border: 1px solid var(--line-2); border-radius: var(--radius-sm); }
+.image-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+#image-ocr-text { width: 100%; margin-top: 8px; min-height: 120px; }
+#image-ocr-status:empty { display: none; }

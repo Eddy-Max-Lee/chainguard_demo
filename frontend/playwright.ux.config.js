@@ -6,6 +6,7 @@ export default defineConfig({
     "**/registry-integration.spec.js",
     "**/webkit-focus.spec.js",
     "**/handbook-port.spec.js",
+    "**/ocr.spec.js",
   ],
   workers: 1,
   timeout: 60000,

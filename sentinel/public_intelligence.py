@@ -349,7 +349,7 @@ class PublicIntelligence(IntelligenceCacheMixin):
             "analyzed_text": analyzed_text[:8000],
             "public_source": public_source,
             "data_gaps": gaps,
-            "notice": "這是風險初篩，不是犯罪認定；未命中黑名單不代表安全。未分析圖片或私人留言。",
+            "notice": "這是風險初篩，不是犯罪認定；未命中黑名單不代表安全。本工具不判讀圖片真偽或私人留言。",
         }
 
     def chat(self, messages, context, mode, region):

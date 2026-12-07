@@ -36,7 +36,27 @@ ChainGuard 是金融與 Web3 詐騙風險初篩 MVP。使用者在 Threads 標�
 | [公開網站](https://panoviz.xyz/chainguard/) | 貼文／連結初篩、案件接續、私人聊天 | 已部署，與出金 Sandbox 隔離 |
 | 本機 B2B Sandbox | 模擬出金、風險介入、人工複核、簽章報告 | 僅供本機展示，未提供正式身分與角色授權 |
 
-> 這是風險初篩與支持工具，不是犯罪認定或安全保證。圖片辨識、LINE 整合、真實資金轉移及跨鏈完整追蹤尚未實作。
+> 這是風險初篩與支持工具，不是犯罪認定或安全保證。圖片僅支援OCR文字辨識；LINE整合、圖片真偽判斷、真實資金轉移及跨鏈完整追蹤尚未實作。
+
+## 圖片文字辨識（OCR）
+
+網站可上傳或在內容欄貼上單張 PNG、JPEG、WebP 靜態圖片（4 MiB、六百萬像素內），勾同意後按「辨識圖片文字」。辨識文字會加入可編輯內容欄，**請逐字核對錢包、帳號、數字，再按「開始查核」**；不會自動送出分析。文字放不下時提供可複製的辨識內容，截短會標明。
+
+OCR 使用本機 Tesseract 的繁中／簡中／英文模型，不需新增 API key，原圖不寫入案件或知識庫。僅辨識文字快取24小時，真正送出的查核文字仍依七天保存政策。Nginx 圖片端點關閉 request buffering，避免原圖請求寫入代理暫存檔；其他 API 保留32KB限制。
+
+Threads 機器人會嘗試取得原文的 `media_url`／輪播 `children`，最多辨識三張可存取圖片，將文字與原文一起查核。只從官方API提供的 Meta CDN HTTPS 圖片讀取，不繞過私人帳號或權限。拿不到圖片、未支援格式或圖片過長會明示缺口；輪播文字按圖片分配分析額度，不把未涵蓋部分說成完整查核。公開案件可接續 OCR 摘要與原文。
+
+這是文字辨識，不是圖片真偽鑑定、QR碼解碼、網站截圖服務或影片分析。只貼 Threads 網址到網站，仍不保證可讀取原貼文圖片；可直接上傳或貼上截圖。模糊文字與 `0/O`、`1/l` 等字元可能辨識錯誤。
+
+本機／部署依賴：
+
+```sh
+sudo apt-get install tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-chi-sim
+python -m pip install -e .
+tesseract --list-langs
+```
+
+需包含 `chi_tra`、`chi_sim`、`eng`；`GET /chainguard/api/health` 的 `ocr_available` 表示本機辨識可用。`POST /chainguard/api/ocr` 接受 `{ "image": "data:image/png;base64,...", "consent": true }`，需要同源會話；單次辨識限流且只允許一個並行工作。更新 Nginx 時使用本專案的 [locations](deploy/chainguard-locations.conf) 與 [limits](deploy/chainguard-limits.conf)，圖片端點限制6MB，勿直接套用文字端點32KB。
 
 ## 手冊版介面與社群查帳號
 

@@ -118,6 +118,7 @@ class HandoffStore:
             "notice",
             "original_unavailable",
             "has_images",
+            "ocr",
             "final_summary",
             "fact_check",
             "topic",

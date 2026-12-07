@@ -22,6 +22,7 @@ from .community import CommunityStore, normalize_entity
 from .community_api import community_path, entity_lookup, prepare_analysis
 from .config import ROOT, settings
 from .handoffs import HandoffStore
+from .ocr import ImageOCR
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
 
 COOKIE = "__Secure-cg_session"
@@ -35,6 +36,11 @@ class Session:
     busy: bool = False
     case_id: str | None = None
     reported_entities: set = field(default_factory=set)
+
+
+class ImageInput(BaseModel):
+    image: str = Field(min_length=1, max_length=5_600_000)
+    consent: Literal[True]
 
 
 class AnalyzeInput(BaseModel):
@@ -76,7 +82,7 @@ class ContinueInput(BaseModel):
     case_id: str = Field(min_length=1, max_length=100)
 
 
-def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None):
+def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None, image_ocr=None):
     if config is None:
         # systemd reads EnvironmentFile as root. The unprivileged service never reads .env itself.
         config = dict(os.environ) if os.environ.get("AGICTO_API_KEY") else settings()
@@ -87,6 +93,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     }
     intelligence = intelligence or PublicIntelligence(config)
     community = CommunityStore(community_path(config))
+    image_ocr = image_ocr or ImageOCR(store=getattr(intelligence, "store", None))
     handoffs = handoffs or HandoffStore(config.get("HANDOFF_DB_PATH") or ".data/handoffs.sqlite3")
 
     @asynccontextmanager
@@ -126,6 +133,8 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     quota = {"day": int(time.time() // 86400), "calls": 0}
     daily_limit = int(config.get("PUBLIC_DAILY_AI_LIMIT") or "200")
     cookie_path = config.get("PUBLIC_COOKIE_PATH") or "/chainguard/"
+    app.state.image_ocr = image_ocr
+    ocr_capacity = threading.BoundedSemaphore(1)
     app.state.community = community
     lookup_capacity = threading.BoundedSemaphore(3)
     app.state.intelligence = intelligence
@@ -144,7 +153,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             chunks, total = [], 0
             async for chunk in request.stream():
                 total += len(chunk)
-                if total > 32000:
+                if total > (6_000_000 if request.url.path == "/api/ocr" else 32000):
                     return JSONResponse({"detail": "內容過長，請縮短後重試"}, 413)
                 chunks.append(chunk)
             request._body = b"".join(chunks)
@@ -221,6 +230,8 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
         return {
             "status": "ok",
             "ai_configured": intelligence.configured,
+            "ocr_available": image_ocr.available,
+            "ocr_engine": "Tesseract（繁中／簡中／英文）",
             "privacy": "私人聊天一小時後失效；查核原文、情報與公開案件保留七天供重複比對；社群回報與申訴加密保存三十天",
         }
 
@@ -301,6 +312,25 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             COOKIE, path=cookie_path, secure=True, httponly=True, samesite="strict"
         )
         return response
+
+    @app.post("/api/ocr")
+    def recognize_image(request: Request, body: ImageInput):
+        with lock:
+            item = current(request)
+            if item.busy:
+                raise HTTPException(409, "請等候目前操作完成")
+            rate(request, 20, "ocr")
+            if not ocr_capacity.acquire(blocking=False):
+                raise HTTPException(429, "目前已有圖片正在辨識，請稍後重試")
+            item.busy = True
+        try:
+            return image_ocr.read_data_url(body.image)
+        except ValueError as error:
+            raise HTTPException(422, "圖片格式、大小或像素不符合限制；請使用4MB以內的PNG、JPEG或WebP靜態圖片") from error
+        finally:
+            with lock:
+                item.busy = False
+            ocr_capacity.release()
 
     @app.post("/api/analyze")
     def analyze(request: Request, body: AnalyzeInput):

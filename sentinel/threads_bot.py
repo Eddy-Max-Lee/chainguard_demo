@@ -14,6 +14,7 @@ import httpx
 
 from .config import ROOT, settings
 from .handoffs import HandoffStore
+from .ocr import ImageOCR
 from .public_intelligence import PublicIntelligence
 from .threads_conversation import (
     analysis_request,
@@ -133,7 +134,15 @@ def format_reply(result):
     elif result.get("mode") == "rules_fallback":
         lines.append("本次使用規則式備援，未由 AI 模型生成。")
     if result.get("has_images"):
-        lines.append("本次未分析貼文圖片。")
+        ocr = result.get("ocr", {})
+        if ocr.get("completed"):
+            lines.append(f"圖片 OCR 已辨識 {ocr['completed']} 張；文字與地址請核對原圖。")
+            if ocr.get("status") == "partial":
+                lines.append("仍有圖片未完成辨識。")
+        elif ocr.get("status") == "empty":
+            lines.append("圖片 OCR 未辨識出文字，不代表安全。")
+        else:
+            lines.append("本次未分析貼文圖片。")
     continuation = result.get("continuation_url")
     action = (
         "接著查這個地址，確認轉帳風險 →" if result.get("addresses") else "接著釐清風險與下一步 →"
@@ -235,8 +244,9 @@ class JobStore:
 
 
 class Bot:
-    def __init__(self, graph, intelligence, store, username, daily_limit=30, handoffs=None):
+    def __init__(self, graph, intelligence, store, username, daily_limit=30, handoffs=None, image_ocr=None):
         self.graph, self.intelligence, self.store = graph, intelligence, store
+        self.ocr = image_ocr or ImageOCR(store=getattr(intelligence, "store", None))
         self.username, self.daily_limit = username.lower().lstrip("@"), daily_limit
         self.handoffs = handoffs or HandoffStore(store.path.parent / "handoffs.sqlite3")
 
@@ -354,9 +364,10 @@ class Bot:
         text, has_images, original = "", False, {}
         if job["parent"]:
             try:
-                original = self.graph.get(
-                    job["parent"], fields="id,text,media_type,username,permalink"
-                )
+                try:
+                    original = self.graph.get(job["parent"], fields="id,text,media_type,media_url,children{media_type,media_url},username,permalink")
+                except GraphError:
+                    original = self.graph.get(job["parent"], fields="id,text,media_type,username,permalink")
                 value = original.get("text")
                 text = value.strip() if isinstance(value, str) else ""
                 has_images = original.get("media_type") in {
@@ -366,11 +377,50 @@ class Bot:
                 }
             except GraphError:
                 pass
-        if len(text) >= 4 or len(additional.strip()) >= 4:
+        urls = []
+        children = original.get("children", {})
+        children = children.get("data", []) if isinstance(children, dict) else []
+        candidates = [original] if original.get("media_type") == "IMAGE" else children
+        image_count = sum(1 for item in candidates if isinstance(item, dict) and item.get("media_type") != "VIDEO")
+        for child in candidates[:20]:
+            if len(urls) >= 3:
+                break
+            if not isinstance(child, dict):
+                continue
+            if not child.get("media_type") and child.get("id"):
+                try:
+                    child = self.graph.get(child["id"], fields="id,media_type,media_url")
+                except GraphError:
+                    continue
+            if child.get("media_type") == "IMAGE" and isinstance(child.get("media_url"), str):
+                urls.append(child["media_url"])
+        image_texts = []
+        ocr_truncated = False
+        original_truncated = False
+        for url in urls[:3]:
+            extracted = self.ocr.read_url(url)
+            if extracted.get("status") == "completed" and extracted.get("text", "").strip():
+                image_texts.append(extracted["text"].strip())
+                ocr_truncated = ocr_truncated or bool(extracted.get("truncated"))
+        ocr_text = "\n\n".join(image_texts)
+        if len(text) >= 4 or len(additional.strip()) >= 4 or len(ocr_text) >= 4:
             # Check newly supplied evidence first, even when the root is image-only
             # or cannot be read. Keep it within the provider's per-request limits.
             addition = "公開追問補充：\n" + additional[:2000] + "\n原貼文：\n" if additional else ""
-            content = addition + text[: 8000 - len(addition)]
+            if ocr_text:
+                original_part = text[:2000]
+                original_truncated = len(original_part) < len(text)
+                # Give every recognized image a share, so a long first image cannot
+                # silently remove the wallet or fee demand from later slides.
+                per_image = max(1, (8000 - len(addition) - len(original_part) - 80 * len(image_texts)) // len(image_texts))
+                sections = []
+                for number, value in enumerate(image_texts, 1):
+                    excerpt = value[:per_image]
+                    ocr_truncated = ocr_truncated or len(excerpt) < len(value)
+                    sections.append(f"\n【圖片{number} OCR辨識文字，可能有誤，請核對原圖】\n" + excerpt)
+                content = addition + original_part + "".join(sections)
+            else:
+                content = addition + text[: 8000 - len(addition)]
             source = {
                 "platform": "threads",
                 "post_id": original.get("id", job.get("parent")),
@@ -379,12 +429,24 @@ class Bot:
             }
             result = self.intelligence.analyze(content, source=source)
             result.setdefault("analyzed_text", content)
-            if len(text) < 4:
+            if len(text) < 4 and not ocr_text:
                 result["original_unavailable"] = True
                 result.setdefault("data_gaps", []).append(
                     "未取得原貼文文字；本次僅分析公開追問補充。"
                 )
         result["has_images"] = has_images
+        if has_images:
+            completed = len(image_texts)
+            status = ("completed" if completed and completed == image_count and not ocr_truncated else "partial" if completed else "unavailable")
+            result["ocr"] = {"status": status, "completed": completed, "attempted": len(urls), "total": image_count,
+                             "engine": "Tesseract", "truncated": ocr_truncated, "notice": "圖片OCR僅辨識文字，可能有誤；不判斷圖片真偽、影片或私人留言。"}
+            if ocr_text:
+                result["content_status"] = "text_and_image_ocr" if text else "image_ocr_text"
+                result["notice"] = "這是風險初篩，不是犯罪認定；包含圖片OCR辨識文字，地址與誤字請核對原圖。不判讀圖片真偽或私人留言。"
+            if ocr_truncated or original_truncated:
+                result.setdefault("data_gaps", []).append("原文或圖片OCR文字已因長度截短；每張圖片均分分析額度，請拆圖或補上剩餘文字再查核。")
+            if not completed or completed < image_count:
+                result.setdefault("data_gaps", []).append("部分或全部圖片未完成OCR；可能因圖片存取權限、格式、畫質或辨識上限。影片未分析。")
         return result
 
     def tick(self):
