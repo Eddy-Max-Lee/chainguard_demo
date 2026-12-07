@@ -96,8 +96,8 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     expect(smallTargets).toEqual([]);
     await page.locator('#post').focus();
     await page.keyboard.press('Tab');
-    await expect(page.locator('#example')).toBeFocused();
-    expect(await page.locator('#example').evaluate(e=>getComputedStyle(e).outlineStyle)).not.toBe('none');
+    await expect(page.locator('#image-add')).toBeFocused();
+    expect(await page.locator('#image-add').evaluate(e=>getComputedStyle(e).outlineStyle)).not.toBe('none');
   });
   test('clear requires confirmation, cancels, expires and resets consent', async({page})=>{
     await open(page,{...basic,scam_stages:[]});

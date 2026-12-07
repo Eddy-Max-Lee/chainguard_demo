@@ -112,7 +112,7 @@
             <h2 class="panel-title"><span class="step">1</span>貼上可疑內容</h2>
             <form id="check-form" novalidate>
               <label for="post">內容或網址</label>
-              <textarea
+              <div class="post-composer"><textarea
                 id="post"
                 name="post"
                 rows="8"
@@ -120,30 +120,23 @@
                 minlength="4"
                 required
                 placeholder="例如：投資老師說每天穩定獲利 3%，但出金前要先繳稅…&#10;&#10;也可以貼 Threads 公開貼文的網址。"
-              ></textarea>
-              <div class="input-meta">
-                <button type="button" id="example" class="text-button">用範例試試</button>
-                <span id="count">0 / 8,000</span>
-              </div>
-              <section class="image-ocr" aria-labelledby="image-ocr-title">
-                <h3 id="image-ocr-title">內容在圖片裡？先辨識文字</h3>
-                <p class="small-note" id="image-help">上傳或在內容欄貼上單張 JPEG、PNG、WEBP 圖片（上限 4 MiB）。OCR 只擷取文字，不能判斷圖片真偽；錢包地址、帳號與數字請對照原圖逐字核對。</p>
-                <label class="image-file-label" for="image-input">選擇圖片</label>
-                <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="image-help" />
-                <div id="image-preview-wrap" hidden>
+              ></textarea><div id="image-preview-wrap" hidden>
                   <img id="image-preview" alt="你選擇的圖片，請用來核對辨識文字" />
                   <div class="image-actions">
                     <button type="button" class="btn btn-ghost" id="image-ocr-button">辨識圖片文字</button>
                     <button type="button" class="text-button" id="image-remove">移除圖片</button>
                   </div>
-                </div>
-                <p id="image-ocr-status" class="small-note" aria-live="polite"></p>
+                </div><div class="composer-toolbar"><button id="image-add" type="button" aria-label="加入圖片" title="加入圖片">＋</button><div class="input-meta">
+                <button type="button" id="example" class="text-button">用範例試試</button>
+                <span id="count">0 / 8,000</span>
+              </div></div><input id="image-input" type="file" hidden accept="image/jpeg,image/png,image/webp" aria-describedby="image-help" /></div><p id="image-help" class="small-note">可貼上圖片，或按＋加入（JPEG／PNG／WebP，4 MiB內）。辨識後請核對文字與地址。</p><p id="image-ocr-status" class="small-note" aria-live="polite"></p>
                 <p id="ocr-error" class="form-error" role="alert" hidden></p>
                 <div id="image-ocr-copy" hidden>
                   <label for="image-ocr-text">辨識文字（可選取複製；超過上限會截短）</label>
                   <textarea id="image-ocr-text" rows="5" readonly></textarea>
                 </div>
-              </section>
+
+
               <div class="consent-row">
                 <input id="consent" type="checkbox" required />
                 <label for="consent">我同意圖片送至本站伺服器，以本機 Tesseract 辨識文字；原圖不保存，辨識文字快取 24 小時。按「開始查核」後，文字才會送到 AI 與 vTaiwan 分析，網址和錢包地址會送到 GoPlus 查詢；查核輸入與結果保留七天。不要提供密碼、私鑰或身分證字號。</label>

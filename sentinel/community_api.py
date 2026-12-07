@@ -4,6 +4,7 @@ import secrets
 from pathlib import Path
 
 from .community import extract_entities
+from .localization import localize_analysis
 from .public_intelligence import safe_url
 from .wallet_addresses import extract_addresses
 
@@ -16,7 +17,7 @@ def community_path(config):
 
 def prepare_analysis(result, content, community):
     """Never mutate shared cache results or persist private report tickets in them."""
-    result = dict(result)
+    result = localize_analysis(result)
     result["case_id"] = secrets.token_urlsafe(32)
     result["accounts"] = extract_entities(result.get("analyzed_text") or content)[:20]
     result["known_accounts"] = []

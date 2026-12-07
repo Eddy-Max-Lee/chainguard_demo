@@ -2133,3 +2133,19 @@ select:hover {
 .image-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 #image-ocr-text { width: 100%; margin-top: 8px; min-height: 120px; }
 #image-ocr-status:empty { display: none; }
+
+
+/* Integrated text and image composer. */
+.post-composer{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden;min-width:0}
+.post-composer:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+.post-composer>#post{display:block;width:100%;border:0;border-radius:0;background:transparent;margin:0;padding:16px;box-shadow:none}
+.post-composer>#post:focus{outline:none}
+.composer-toolbar{display:flex;align-items:center;gap:8px;padding:4px 10px}
+.composer-toolbar .input-meta{flex:1;min-width:0;margin:0}
+#image-add{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:26px;line-height:1;color:var(--brand);background:transparent;border:0;border-radius:8px;cursor:pointer}
+#image-add:hover{background:var(--olive-block)}
+.post-composer #image-preview-wrap:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 14px;padding:12px 0;border-top:1px solid var(--line)}
+.post-composer #image-preview{width:80px;height:80px;max-width:80px;margin:0;object-fit:contain;border-radius:8px}
+.post-composer .image-actions{margin:0;flex:1;min-width:180px}
+.signal .signal-content{min-width:0}
+.signal .signal-content strong{display:block;overflow-wrap:anywhere;line-height:1.6}

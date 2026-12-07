@@ -7,6 +7,7 @@ export default defineConfig({
     "**/webkit-focus.spec.js",
     "**/handbook-port.spec.js",
     "**/ocr.spec.js",
+    "**/composer.spec.js",
   ],
   workers: 1,
   timeout: 60000,

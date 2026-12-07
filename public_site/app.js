@@ -56,6 +56,7 @@ function setBusy(value, action) {
   busy = value;
   for (const id of [
     "image-input",
+    "image-add",
     "image-ocr-button",
     "image-remove",
     "lookup-button",
@@ -439,8 +440,7 @@ function renderAnalysis(data) {
   $("signals").replaceChildren();
   for (const signal of data.signals || []) {
     const row = node("div", undefined, "signal");
-    row.append(node("span", "!", "signal-icon"));
-    const content = node("div");
+    const content = node("div", undefined, "signal-content");
     content.append(
       node("strong", signal.label),
       node("p", `「${signal.quote}」`),
@@ -700,6 +700,7 @@ $("post").addEventListener("paste", e => {
   if (images.length > 1) return showError("ocr", "一次只能辨識一張圖片。");
   selectImage(images[0].getAsFile());
 });
+$("image-add").addEventListener("click", () => { if (!busy) $("image-input").click(); });
 $("image-remove").addEventListener("click", () => { if (!busy) resetImage(); });
 $("image-ocr-button").addEventListener("click", () => {
   if (busy || !selectedImage) return;

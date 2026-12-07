@@ -12,6 +12,7 @@ import httpx
 from .analysis_summary import final_summary
 from .fact_check import FactChecker
 from .intelligence_store import IntelligenceCacheMixin
+from .localization import traditional_output
 from .providers import CareAgent, GoPlus
 from .risk import SIGNALS, extract_signals
 from .wallet_addresses import extract_addresses
@@ -352,6 +353,7 @@ class PublicIntelligence(IntelligenceCacheMixin):
             "notice": "這是風險初篩，不是犯罪認定；未命中黑名單不代表安全。本工具不判讀圖片真偽或私人留言。",
         }
 
+    @traditional_output
     def chat(self, messages, context, mode, region):
         latest = messages[-1]["content"]
         urgent = crisis_reply(latest)

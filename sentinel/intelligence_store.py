@@ -1,3 +1,5 @@
+from .localization import traditional_output
+
 """Bounded public intelligence history; never used for private support conversations."""
 
 import hashlib
@@ -560,6 +562,7 @@ class IntelligenceCacheMixin:
             result["account"] = account
         return result
 
+    @traditional_output
     def analyze(self, content, source=None):
         if not self.store:
             return self._analyze(content)

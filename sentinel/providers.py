@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 import httpx
 
+from .localization import traditional_output
 from .risk import SIGNALS, extract_signals, next_question
 
 ADDRESS_FLAGS = {
@@ -159,6 +160,7 @@ class CareAgent:
     def configured(self):
         return bool(self.key and self.model)
 
+    @traditional_output
     def respond(self, messages, previous_signals):
         text = "\n".join(m["content"] for m in messages if m["role"] == "user")
         signals = sorted(set(previous_signals) | set(extract_signals(text)))

@@ -22,6 +22,7 @@ from .community import CommunityStore, normalize_entity
 from .community_api import community_path, entity_lookup, prepare_analysis
 from .config import ROOT, settings
 from .handoffs import HandoffStore
+from .localization import localize_analysis, localize_reply
 from .ocr import ImageOCR
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
 
@@ -264,7 +265,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     def state(request: Request):
         with lock:
             item = current(request)
-            return {"analysis": item.analysis, "messages": item.messages}
+            return localize_analysis({"analysis": item.analysis, "messages": item.messages})
 
     @app.post("/api/continue")
     def continue_case(request: Request, body: ContinueInput):
@@ -286,7 +287,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                             "mode": "scripted",
                             "content": "已接續 Threads 上這段公開對話，以下為當時的內容；你可以從最後一個問題繼續。",
                         },
-                        *[{**turn, "source": "threads"} for turn in snapshot["public_messages"]],
+                        *[localize_analysis({**turn, "source": "threads"}) for turn in snapshot["public_messages"]],
                     ]
                     if snapshot.get("public_messages")
                     else [snapshot["opening"]]
@@ -436,9 +437,9 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             if len(item.messages) >= 24:
                 raise HTTPException(409, "已達本次對話上限，可下載紀錄後重新開始")
             message = {"role": "user", "content": body.message}
-            result = intelligence.chat(
+            result = localize_reply(intelligence.chat(
                 [*item.messages, message], item.analysis, body.mode, body.region
-            )
+            ))
             result["sources"] = SOURCES if body.region == "TW" else []
             with lock:
                 item.messages.extend(
