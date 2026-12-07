@@ -42,7 +42,7 @@ def test_localize_analysis_copies_cached_analysis_preserving_raw_evidence_and_me
     result = localize_analysis(payload)
     assert payload == before
     assert result is not payload
-    assert result["summary"] == "這是風險：每天穩定收益3%"
+    assert result["summary"] == "這是風險：每天稳定收益3%"  # explicit identifier value stays verbatim
     assert result["title"] == "風險說明"
     assert result["notice"] == "請檢查"
     assert result["final_summary"] == "這是風險"
@@ -117,3 +117,11 @@ def test_public_response_boundary_localizes_cached_and_resumed_analysis(tmp_path
         assert result['summary']=='陌生帳號誘導投資，存在風險。'
         assert result['signals'][0]['quote']=='稳赚不赔'
         assert c.post('/api/chat',json={'message':'怎么办'}).json()['reply']=='請暫停轉帳，儲存證據。'
+
+
+def test_unquoted_reused_source_fragments_in_generated_summary_are_traditional():
+    source = "陌生账号，制造资讯差焦虑，承诺稳赚利"
+    payload = {"summary": source, "signals": [{"quote": "陌生账号"}, {"quote": "制造资讯差焦虑，承诺稳赚利"}], "analyzed_text": source}
+    result = localize_analysis(payload)
+    assert result["summary"] == "陌生帳號，製造資訊差焦慮，承諾穩賺利"
+    assert result["signals"] == payload["signals"]
