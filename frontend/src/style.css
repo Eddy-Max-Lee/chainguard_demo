@@ -1617,3 +1617,14 @@ footer > span:last-child {
     outline-offset: 2px;
   }
 }
+
+/* Local-only community moderation. */
+.moderation-tabs { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
+.moderation-tabs button { min-height:44px; padding:10px 16px; border:1px solid var(--line,#cbd5d1); border-radius:8px; cursor:pointer; }
+.moderation-tabs button[aria-pressed="true"] { background:#26544a; color:#fff; }
+.moderation-list { display:grid; gap:16px; }
+.moderation-item { padding:20px; overflow-wrap:anywhere; }
+.moderation-heading { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.moderation-item p { line-height:1.8; font-size:14px; }
+.moderation-item label { display:grid; gap:8px; }
+.moderation-item textarea { width:100%; padding:10px; font:inherit; border:1px solid #87958e; border-radius:8px; }

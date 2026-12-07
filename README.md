@@ -38,6 +38,25 @@ ChainGuard 是金融與 Web3 詐騙風險初篩 MVP。使用者在 Threads 標�
 
 > 這是風險初篩與支持工具，不是犯罪認定或安全保證。圖片辨識、LINE 整合、真實資金轉移及跨鏈完整追蹤尚未實作。
 
+## 手冊版介面與社群查帳號
+
+公開網站已移植新版米白／橄欖綠手冊介面、Open Peeps 插圖與 Google Fonts 的 Noto Serif TC。風險摘要、手法階段與行動建議直接呈現；原有事實查核、綜合總結、快取及供應商查詢時間，保留在預設收合的「詳細查核與資料來源」。Threads 案件與公私對話來源照常延續。
+
+| 功能 | 行為與邊界 |
+| --- | --- |
+| 查帳號 | 一次查詢一個 LINE ID、社群帳號、電話、銀行帳號、錢包或網址；模糊輸入可手動指定類型，不呼叫 LLM |
+| 供應商情報 | 網址與支援的 EVM 地址查詢 GoPlus 並沿用既有快取；地址查詢範圍目前為 BNB Chain，不推定實際轉帳鏈。未支援鏈會明確標示，不提供無依據的 0–100 分數 |
+| 官方公告 | 尚未接入官方資料匯入；明確顯示「尚未串接」，不將無資料說成官方查無紀錄 |
+| 回報 | 伺服器驗證本次會話的高風險案件及原文實體；同瀏覽器對同實體去重。三則起顯示未經查證的有效回報則數，不宣稱不同人數或官方認定 |
+| 申訴 | 提交說明與選填聯絡 Email，取得不透明追蹤碼查詢待審／已復核狀態。不自動寄信、不承諾回覆時間，也不因任何匿名申訴就立即下架 |
+| 人工審核 | 本機後台 `http://127.0.0.1:8765` →「回報與申訴」；可保留／撤除回報、接受／駁回申訴，必填審核依據。申訴成立暫停公開該實體回報次數 |
+
+社群回報與申訴採 AES-GCM 加密、HMAC 索引，保存三十天；與七天查核知識庫、暫時的私人聊天分開。瀏覽器簽章 Cookie 用於去重，不是真實身份驗證；清除 Cookie 或更換瀏覽器仍可能產生不同識別，因此不以「人數」呈現。公開接口有會話、同源與頻率限制，管理清單只供 loopback 後台存取。
+
+`COMMUNITY_DB_PATH` 可覆寫社群資料庫路徑，預設位於 `ANALYSIS_DB_PATH` 的同一資料夾。部署範例使用 `/var/lib/chainguard-handoffs/community.sqlite3`；相鄰的 `.key` 是加密金鑰，備份與還原需一起保存並限制存取，遺失金鑰不能解密。Google Fonts 精確放行 `fonts.googleapis.com`（樣式）與 `fonts.gstatic.com`（字型）；其他來源邊界保留。
+
+新版移植與回報流程的 [驗收紀錄](aidlc/spaces/default/intents/261206-chainguard-mvp/handbook-port-20261207/acceptance.md) 包含來源、行為邊界與測試命令。
+
 ## 查核知識庫與 Level 4 關聯調查
 
 本次改版依 [UX 交付說明](aidlc/spaces/default/intents/261206-chainguard-mvp/ux-registry-20261207/HANDOFF.md) 實作四段詐騙手法提示、緊急行動、未付款／已付款分流、可閱讀的 UTF-8 BOM TXT 報告、就近錯誤與清除確認。原有地址辨識、事實查核、Threads 接續與私人聊天保留。
@@ -281,7 +300,7 @@ sudo systemctl enable --now chainguard-public chainguard-threads
 | Agicto／相容模型服務 | `AGICTO_API_KEY`、`AGICTO_BASE_URL`、`AGICTO_CHAT_MODEL`、`AGICTO_REASONING_EFFORT` | 自有服務供應商控制台；Base URL 與模型名稱須自行設定 |
 | 替代模型設定 | `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 未提供 Agicto 設定時使用；相容 OpenAI Chat Completions |
 | BNB RPC | `BNB_RPC_URL` | 自選 BNB Chain RPC，僅讀取鏈 ID、區塊、餘額與交易數 |
-| 執行與額度 | `ANALYSIS_DB_PATH`、`HANDOFF_DB_PATH`、`THREADS_DAILY_REPLY_LIMIT`、`PUBLIC_DAILY_AI_LIMIT`、`PUBLIC_COOKIE_PATH`、`DEMO_ALLOWED_HOSTS` | 依部署配置；不是使用者登入或角色權限 |
+| 執行與額度 | `ANALYSIS_DB_PATH`、`COMMUNITY_DB_PATH`、`HANDOFF_DB_PATH`、`THREADS_DAILY_REPLY_LIMIT`、`PUBLIC_DAILY_AI_LIMIT`、`PUBLIC_COOKIE_PATH`、`DEMO_ALLOWED_HOSTS` | 依部署配置；不是使用者登入或角色權限 |
 
 取得必要權限後若新增 scope，必須重新授權取得含該 scope 的 Token。Token 更新須同步至對應服務環境檔並重新啟動；保留 worker 狀態庫，避免遺失去重紀錄。不要把真實憑證放入 Issue、截圖或測試資料。
 

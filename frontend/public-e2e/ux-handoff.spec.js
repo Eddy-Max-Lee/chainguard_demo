@@ -17,7 +17,7 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     await page.locator('#post').fill('查核這段文字');
     await page.locator('#check-button').click();
     await expect(page.locator('#consent')).toBeFocused();
-    await expect(page.locator('.consent-row')).toHaveClass(/invalid/);
+    await expect(page.locator('#check-form .consent-row')).toHaveClass(/invalid/);
     await page.locator('#consent').check();
     await page.route('**/api/analyze', route=>route.abort());
     await page.locator('#check-button').click();
@@ -36,6 +36,7 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     await expect(page.locator('#stage-now')).toContainText('第 4 步');
     await expect(page.locator('#urgent')).toBeVisible();
     await expect(page.locator('#urgent a')).toHaveAttribute('href','tel:165');
+    await page.locator('#analysis-details > summary').click();
     await expect(page.locator('#final-summary')).toHaveText('綜合總結測試');
     await expect(page.locator('#links')).toContainText('格式測試');
     await expect(page.locator('#fact-feedback')).toHaveText('查核回饋');
@@ -72,7 +73,7 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     else await expect(page.locator('#stage-section')).toBeHidden();
     await expect(page.locator('#urgent')).toBeHidden();
     if(scenario.name==='romance stage 1') {
-      await expect(page.locator('.romance-signs li')).toHaveCount(4);
+      await expect(page.locator('.romance-signs li')).toHaveCount(6);
       await expect(page.locator('#stage-now')).toContainText('可能');
     }
   });

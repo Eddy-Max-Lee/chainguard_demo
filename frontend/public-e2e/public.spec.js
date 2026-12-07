@@ -67,6 +67,7 @@ test("公開網站：真實查核、情緒支持、法律資訊、會話隔離�
   await page.locator("#check-button").click();
   await expect(page.locator("#result")).toBeVisible({ timeout: 90000 });
   await expect(page.locator("#result-title")).toContainText("風險");
+  if (!(await page.locator("#analysis-details").getAttribute("open"))) await page.locator("#analysis-details > summary").click();
   await expect(page.locator("#links")).toContainText("GoPlus");
   await expect(page.locator("#result-mode")).toContainText("AI 分析");
   await page.locator(".workspace").screenshot({
@@ -79,7 +80,7 @@ test("公開網站：真實查核、情緒支持、法律資訊、會話隔離�
   expect(cookie.sameSite).toBe("Strict");
   expect(cookie.path).toBe("/chainguard/");
   await page
-    .getByRole("button", { name: "我需要情緒支持", exact: true })
+    .getByRole("button", { name: "情緒支持", exact: true })
     .click();
   await page
     .locator("#chat-input")
@@ -92,7 +93,7 @@ test("公開網站：真實查核、情緒支持、法律資訊、會話隔離�
     page.locator("#messages .message.assistant").last(),
   ).toContainText("AI");
   await page
-    .getByRole("button", { name: "我想了解法律求助", exact: true })
+    .getByRole("button", { name: "報案與法律", exact: true })
     .click();
   await page
     .locator("#chat-input")
@@ -185,6 +186,7 @@ test("案件連結帶入原文與開場，清除後不再自動匯入", async ({
   await expect(page.locator("#post")).toHaveValue(original);
   await expect(page.locator("#continuation-note")).toBeVisible();
   await expect(page.locator("#messages")).toContainText("接續剛才的查核");
+  await page.locator("#analysis-details > summary").click();
   await expect(page.locator("#pending-checks")).toContainText(
     "確認實際轉帳所在的鏈",
   );
@@ -314,6 +316,7 @@ test("多種地址、事實查核證據與最後總結分開呈現", async ({ pa
     }),
   );
   await page.goto("./");
+  await page.locator("#analysis-details > summary").click();
   await expect(page.locator("#links")).toContainText("TJRabPr");
   await expect(page.locator("#links")).toContainText("尚未支援");
   await expect(page.locator("#fact-section")).toContainText("證據反駁");

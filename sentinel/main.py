@@ -7,14 +7,23 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .community import CommunityStore
 from .config import ROOT, settings
 from .intelligence_store import IntelligenceStore
 from .models import CareMessage, DemoRequest, ReviewRequest, Withdrawal
 from .providers import BNBChain, CareAgent, GoPlus, now
 from .risk import assess, next_question
 from .store import Store
+
+
+class CommunityReview(BaseModel):
+    kind: Literal["report", "appeal"]
+    id: str = Field(min_length=1, max_length=64)
+    decision: Literal["dismissed", "upheld", "accepted", "rejected"]
+    note: str = Field(min_length=4, max_length=2000, pattern=r"\S")
 
 
 def create_app(data_dir: Path | None = None, intelligence_store=None):
@@ -30,6 +39,9 @@ def create_app(data_dir: Path | None = None, intelligence_store=None):
         config.get("ANALYSIS_DB_PATH") or (data_dir or ROOT / ".data") / "intelligence.sqlite3"
     )
     app.state.intelligence_store = registry
+    registry_path = getattr(registry, "path", Path(config.get("ANALYSIS_DB_PATH") or (data_dir or ROOT / ".data") / "intelligence.sqlite3"))
+    community = CommunityStore(config.get("COMMUNITY_DB_PATH") or registry_path.parent / "community.sqlite3")
+    app.state.community = community
     hosts = ["localhost", "127.0.0.1", "[::1]", "testserver"]
     hosts += [h.strip() for h in (config.get("DEMO_ALLOWED_HOSTS") or "").split(",") if h.strip()]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
@@ -81,6 +93,28 @@ def create_app(data_dir: Path | None = None, intelligence_store=None):
         with store.connect() as conn:
             ids = [r[0] for r in conn.execute("SELECT id FROM cases ORDER BY rowid DESC LIMIT 100")]
             return [store.load(conn, case_id)["case"] for case_id in ids]
+
+    def require_community_operator(request):
+        if not request.client or request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+            raise HTTPException(403, "回報與申訴僅供本機後台管理")
+
+    @app.get("/api/community/items")
+    def community_items(request: Request):
+        require_community_operator(request)
+        return community.list_items(limit=100)
+
+    @app.post("/api/community/review")
+    def community_review(request: Request, body: CommunityReview):
+        require_community_operator(request)
+        if urlsplit(request.headers.get("origin", "")).netloc != request.headers.get("host"):
+            raise HTTPException(403, "請從本站後台操作")
+        try:
+            changed = community.review(body.kind, body.id, body.decision, body.note.strip())
+        except ValueError as error:
+            raise HTTPException(422, "審核動作與資料類型不符") from error
+        if not changed:
+            raise HTTPException(404, "找不到待審資料，可能已超過保存期限")
+        return {"ok": True}
 
     @app.get("/api/intelligence/records")
     def intelligence_records(

@@ -18,6 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .community import CommunityStore, normalize_entity
+from .community_api import community_path, entity_lookup, prepare_analysis
 from .config import ROOT, settings
 from .handoffs import HandoffStore
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
@@ -32,6 +34,7 @@ class Session:
     messages: list = field(default_factory=list)
     busy: bool = False
     case_id: str | None = None
+    reported_entities: set = field(default_factory=set)
 
 
 class AnalyzeInput(BaseModel):
@@ -42,6 +45,31 @@ class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=2000, pattern=r"\S")
     mode: Literal["general", "emotional", "legal"] = "general"
     region: Literal["TW", "OTHER"] = "TW"
+
+
+class EntityInput(BaseModel):
+    value: str = Field(min_length=1, max_length=200)
+    type: Literal["line", "social", "phone", "bank", "wallet", "url"]
+
+
+class LookupInput(BaseModel):
+    query: str = Field(min_length=1, max_length=200)
+    type: Literal["line", "social", "phone", "bank", "wallet", "url"] | None = None
+
+
+class ReportInput(BaseModel):
+    accounts: list[EntityInput] = Field(min_length=1, max_length=20)
+    case_id: str = Field(min_length=1, max_length=100)
+    level: str | None = None  # Never trusted for authorization.
+
+
+class AppealInput(EntityInput):
+    text: str = Field(min_length=4, max_length=1000, pattern=r"\S")
+    contact: str = Field(default="", max_length=254, pattern=r"^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$")
+
+
+class AppealStatusInput(BaseModel):
+    ticket: str = Field(min_length=20, max_length=100)
 
 
 class ContinueInput(BaseModel):
@@ -58,6 +86,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
         or str(ROOT / ".data" / "intelligence.sqlite3"),
     }
     intelligence = intelligence or PublicIntelligence(config)
+    community = CommunityStore(community_path(config))
     handoffs = handoffs or HandoffStore(config.get("HANDOFF_DB_PATH") or ".data/handoffs.sqlite3")
 
     @asynccontextmanager
@@ -68,6 +97,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 with lock:
                     prune()
                 await asyncio.to_thread(handoffs.prune)
+                await asyncio.to_thread(community.prune)
                 registry = getattr(intelligence, "store", None)
                 if registry is not None:
                     await asyncio.to_thread(registry.prune)
@@ -96,6 +126,8 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     quota = {"day": int(time.time() // 86400), "calls": 0}
     daily_limit = int(config.get("PUBLIC_DAILY_AI_LIMIT") or "200")
     cookie_path = config.get("PUBLIC_COOKIE_PATH") or "/chainguard/"
+    app.state.community = community
+    lookup_capacity = threading.BoundedSemaphore(3)
     app.state.intelligence = intelligence
     app.state.sessions = sessions
 
@@ -123,7 +155,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 "X-Content-Type-Options": "nosniff",
                 "Referrer-Policy": "no-referrer",
                 "X-Frame-Options": "DENY",
-                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
             }
         )
         return response
@@ -189,7 +221,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
         return {
             "status": "ok",
             "ai_configured": intelligence.configured,
-            "privacy": "私人聊天一小時後失效；查核原文、情報與公開案件保留七天供重複比對，不含私人聊天",
+            "privacy": "私人聊天一小時後失效；查核原文、情報與公開案件保留七天供重複比對；社群回報與申訴加密保存三十天",
         }
 
     @app.post("/api/session")
@@ -202,7 +234,10 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                     raise HTTPException(429, "目前會話數量已滿，請稍後再試")
                 token = secrets.token_urlsafe(32)
                 sessions[token] = Session(expires=time.monotonic() + 3600)
+        _, reporter = community.reporter_cookie(request.cookies.get("__Secure-cg_reporter"))
         response = JSONResponse({"ready": True, "expires_in": 3600})
+        response.set_cookie("__Secure-cg_reporter", reporter, max_age=30 * 86400,
+                            secure=True, httponly=True, samesite="strict", path=cookie_path)
         response.set_cookie(
             COOKIE,
             token,
@@ -231,7 +266,8 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             if snapshot is None:
                 raise HTTPException(404, "這次查核連結已過期或不存在，請重新貼上原文開始查核。")
             if item.case_id != body.case_id:
-                item.analysis = snapshot["analysis"]
+                item.analysis = prepare_analysis(snapshot["analysis"], snapshot["original_text"], community)
+                item.reported_entities.clear()
                 item.messages = (
                     [
                         {
@@ -276,18 +312,84 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             cached = lookup(body.content) if lookup else None
             if cached is not None:
                 rate(request, 40)
-                item.analysis, item.messages, item.case_id = cached, [], None
-                return cached
+                item.analysis, item.messages, item.case_id = prepare_analysis(cached, body.content, community), [], None
+                item.reported_entities.clear()
+                return item.analysis
         item = begin(request)
         try:
-            result = intelligence.analyze(body.content)
+            result = prepare_analysis(intelligence.analyze(body.content), body.content, community)
             with lock:
                 item.analysis = result
+                item.reported_entities.clear()
                 item.messages = []
                 item.case_id = None
             return result
         finally:
             finish(item)
+
+    @app.post("/api/lookup")
+    def lookup_entity(request: Request, body: LookupInput):
+        with lock:
+            current(request)
+            rate(request, 40, "lookup")
+        try:
+            entity = normalize_entity(body.query, body.type)
+            if not lookup_capacity.acquire(blocking=False):
+                raise HTTPException(429, "目前查詢較多，請稍後重試")
+            try:
+                return entity_lookup(entity, intelligence, community)
+            finally:
+                lookup_capacity.release()
+        except ValueError as error:
+            raise HTTPException(422, "請確認單一帳號的類型及格式；不接受私人網址") from error
+
+    @app.post("/api/report")
+    def report_entity(request: Request, body: ReportInput):
+        with lock:
+            item = current(request)
+            rate(request, 10, "report")
+            if item.busy:
+                raise HTTPException(409, "請等候目前查核完成")
+            if not item.analysis or item.analysis.get("case_id") != body.case_id or item.analysis.get("level") != "high":
+                raise HTTPException(409, "僅能回報目前會話內已完成的高風險查核")
+            try:
+                selected = [normalize_entity(account.value, account.type) for account in body.accounts]
+            except ValueError as error:
+                raise HTTPException(422, "帳號格式不正確") from error
+            allowed = {(a["type"], a["value"]) for a in item.analysis.get("accounts", [])}
+            if any((a["type"], a["value"]) not in allowed for a in selected):
+                raise HTTPException(422, "只能回報這次查核原文中已辨識的帳號")
+            cookie = request.cookies.get("__Secure-cg_reporter")
+            reporter, signed_cookie = community.reporter_cookie(cookie)
+            if cookie != signed_cookie:
+                raise HTTPException(401, "請重新整理頁面建立回報識別")
+            selected = [a for a in selected if (a["type"], a["value"]) not in item.reported_entities]
+            added = community.report(selected, reporter, body.case_id) if selected else 0
+            item.reported_entities.update((a["type"], a["value"]) for a in selected)
+        return {"ok": True, "added": added,
+                "notice": "已記錄有效回報；同瀏覽器對同帳號只計一次。達三則門檻後顯示未經查證的提醒，回報則數不等於人數。"}
+
+    @app.post("/api/appeal")
+    def appeal_entity(request: Request, body: AppealInput):
+        with lock:
+            current(request)
+            rate(request, 5, "appeal")
+        try:
+            ticket = community.appeal(normalize_entity(body.value, body.type), body.text.strip(), body.contact.strip())
+        except ValueError as error:
+            raise HTTPException(422, "請核對帳號、說明及聯絡方式") from error
+        return {"ok": True, "ticket": ticket, "status": "pending",
+                "notice": "已送交人工審核，請保存追蹤碼查詢處理狀態。聯絡資料僅供復核；處理進度請使用追蹤碼查詢。"}
+
+    @app.post("/api/appeal/status")
+    def appeal_status(request: Request, body: AppealStatusInput):
+        with lock:
+            current(request)
+            rate(request, 30, "appeal_status")
+        result = community.appeal_status(body.ticket)
+        if result is None:
+            raise HTTPException(404, "追蹤碼不存在或已超過三十天保存期限")
+        return result
 
     @app.post("/api/chat")
     def chat(request: Request, body: ChatInput):
@@ -332,7 +434,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     def resources():
         return {"sources": SOURCES, "verified_on": "2026-12-06"}
 
-    # Deliberately separate from sentinel.main: no cases, reports, signing keys, or review APIs.
+    # Deliberately separate from operator withdrawal data, audit signing keys and moderation APIs.
     app.mount(
         "/",
         StaticFiles(directory=Path(__file__).resolve().parent.parent / "public_site", html=True),

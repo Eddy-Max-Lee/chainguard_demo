@@ -5,6 +5,7 @@ export default defineConfig({
     "**/ux-handoff.spec.js",
     "**/registry-integration.spec.js",
     "**/webkit-focus.spec.js",
+    "**/handbook-port.spec.js",
   ],
   workers: 1,
   timeout: 60000,

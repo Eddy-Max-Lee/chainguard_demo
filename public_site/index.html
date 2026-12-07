@@ -3,163 +3,207 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#152c2b" />
+    <meta name="theme-color" content="#faf8f2" />
     <meta
       name="description"
-      content="貼上可疑貼文或連結，了解風險訊號，並獲得不責備的情緒支持與法律求助資訊。"
+      content="貼上可疑的投資貼文、私訊或網址，查看常見詐騙話術與下一步該怎麼做。免費、不用註冊。"
     />
-    <title>ChainGuard｜先停一下，我們一起看</title>
+    <title>ChainGuard 防詐查核｜這是詐騙嗎？貼上來查一下</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%2326544a'/%3E%3Ctext x='9' y='29' fill='%23ead4a5' font-size='27'%3EC%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23556f3f'/%3E%3Cpath d='M20 8l10 4v7c0 6.5-4.3 11.2-10 13-5.7-1.8-10-6.5-10-13v-7z' fill='none' stroke='white' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M15.5 20l3.2 3.2 6-6.4' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./style.css" />
     <script src="./app.js" defer></script>
   </head>
   <body>
+    <!-- 線性圖示（同一套 24px、1.8 線寬） -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" /><path d="M9 12l2.2 2.2L15.5 10" /></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" /></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l9.5 17h-19z" /><path d="M12 10v4" /><path d="M12 17.2v.1" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5" /><path d="M6 11l6-6 6 6" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="1.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></symbol>
+    </svg>
+
     <header class="site-header">
-      <a class="brand" href="./"
-        ><span class="mark">C<span>✓</span></span
-        ><span>ChainGuard<small>防詐查核 · 安心支持</small></span></a
-      >
-      <nav>
-        <a href="#check">貼文查核</a><a href="#support">聊一聊</a
-        ><a href="#resources">求助資源</a>
-      </nav>
-      <a class="header-note" href="#check"><i></i> 先查證，再行動 →</a>
+      <div class="wrap header-inner">
+        <a class="brand" href="./">
+          <span class="mark"><svg class="i"><use href="#i-shield" /></svg></span>
+          <span class="brand-text">ChainGuard<small>防詐查核</small></span>
+        </a>
+        <nav aria-label="主選單">
+          <a href="#check">查核貼文</a><a href="#lookup">查帳號</a><a href="#support">線上諮詢</a><a href="#resources">求助管道</a>
+        </nav>
+        <a class="header-call" href="tel:165">
+          <svg class="i"><use href="#i-phone" /></svg>反詐專線 165
+        </a>
+      </div>
     </header>
+
     <main>
       <section class="hero">
-        <h1>先停一下，<br />我們一起看<span class="gold">。</span></h1>
-        <p>
-          這篇貼文，真的值得相信嗎？<br />貼上內容或連結，讓 AI
-          陪你釐清風險。<br
-            class="mobile-break"
-          />已經遇到麻煩，也不用一個人面對。
-        </p>
-        <div class="hero-notes">
-          <span>✓ 風險訊號有依據</span><span>✓ 不責備的情緒支持</span
-          ><span>✓ 官方法律求助管道</span>
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <h1>這是詐騙嗎？<br />貼上來，<mark>一起查一下</mark>。</h1>
+            <p>可疑的投資貼文、私訊、網址都可以貼。我們會找出常見的詐騙話術，並告訴你下一步該怎麼做。</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary btn-lg" href="#check">開始查核 <svg class="i"><use href="#i-arrow" /></svg></a>
+              <a class="btn btn-ghost btn-lg" href="#lookup"><svg class="i"><use href="#i-search" /></svg>查帳號</a>
+            </div>
+            <ul class="hero-notes">
+              <li><svg class="i"><use href="#i-check" /></svg>免費，不用註冊</li>
+              <li><svg class="i"><use href="#i-check" /></svg>每個判斷都附上原文依據</li>
+              <li><svg class="i"><use href="#i-lock" /></svg>不會跟你要帳號密碼</li>
+            </ul>
+          </div>
+          <!-- 插圖人物來自 Open Peeps（CC0，可商用、免標示） -->
+          <img class="hero-art" src="./assets/hero.svg" width="1140" height="968" alt="一位長輩拿著手機，表情擔心，旁邊跳出驚嘆號對話框" />
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="orbit orbit-one"></div>
-          <div class="orbit orbit-two"></div>
-          <div class="art-card">
-            <span class="art-lock">◇</span>
-            <div>把判斷的時間，<br />留給自己。</div>
+      </section>
 
-            <div class="art-line"><span></span><span></span><span></span></div>
-          </div>
-          <div class="float-note">→ 多問一句，少一分風險</div>
+      <section class="how">
+        <div class="wrap">
+          <h2 class="section-title">三步驟，看懂風險</h2>
+          <ol class="how-steps">
+            <li>
+              <img class="how-art" src="./assets/step-1.svg" width="96" height="96" alt="" />
+              <span class="how-num">1</span>
+              <h3>貼上可疑內容</h3>
+              <p>貼文、私訊、投資邀約或網址都可以，直接複製貼上。</p>
+            </li>
+            <li>
+              <img class="how-art" src="./assets/step-2.svg" width="96" height="96" alt="" />
+              <span class="how-num">2</span>
+              <h3>看風險和詐騙階段</h3>
+              <p>我們會標出可疑的話術，並對照殺豬盤（假投資詐騙）的四個步驟。</p>
+            </li>
+            <li>
+              <img class="how-art" src="./assets/step-3.svg" width="96" height="96" alt="" />
+              <span class="how-num">3</span>
+              <h3>照步驟處理</h3>
+              <p>還沒付錢、已經付錢都有對應做法，也可以直接打 165。</p>
+            </li>
+          </ol>
         </div>
       </section>
-      <div id="notice" class="notice" hidden role="alert"></div>
-      <section id="continuation-note" class="continuation-note" hidden aria-live="polite">
-        <span class="eyebrow">繼續這次查核</span>
-        <h2>已接上 Threads 的查核內容</h2>
-        <p id="continuation-time"></p>
-        <p>原文、地址與風險摘要已帶入；若已有 Threads 公開對話，也會一起接續。你不需要重新描述。</p>
-        <a href="#support">接著聊這次查核 →</a>
-        <p class="small-note">這是公開貼文的查核與對話快照，持有連結者可讀取，保留七天。你在網站新增的私人聊天不會分享給其他訪客。</p>
-      </section>
-      <div class="workspace">
-        <section class="check-panel panel" id="check">
-          <div class="section-top">
-            <span class="step">01</span>
-            <div>
-              <h2>把讓你不安的內容，放在這裡。</h2>
-              <p>貼文、投資邀約、私訊，或一個可疑的網址。</p>
-            </div>
-          </div>
-          <form id="check-form" novalidate>
-            <label for="post">貼文文字或連結</label
-            ><textarea
-              id="post" aria-describedby="form-error"
-              name="post"
-              rows="8"
-              maxlength="8000"
-              minlength="4"
-              required
-              placeholder="例如：投資老師說每天穩定獲利 3%，但出金前要先繳稅…&#10;&#10;也可以貼上 Threads 公開貼文連結。"
-            ></textarea>
-            <div class="input-meta">
-              <button type="button" id="example" class="subtle-button">
-                ＋ 試試展示貼文</button
-              ><span id="count">0 / 8,000</span>
-            </div>
-            <div class="consent-row">
-              <input id="consent" aria-describedby="form-error" type="checkbox" required /><label
-                for="consent"
-                >我了解文字會傳送至 AI 服務；事實查核啟用後也會送交 vTaiwan，網址與支援的地址會送交 GoPlus 查詢。查核輸入與結果保留七天，供重複查核比對；私人聊天一小時後失效。請勿輸入密碼、私鑰或完整身分資料。</label
-              >
-            </div>
-            <p id="form-error" class="form-error" role="alert" hidden></p>
-            <button type="submit" class="primary-button" id="check-button">
-              幫我看一下 <span>→</span>
-            </button>
-          </form>
-          <p class="small-note">
-            網址標籤與文字風險分開判斷。無法讀取原文時，會請你補上文字。
-          </p>
+
+      <div class="wrap">
+        <div id="notice" class="notice" hidden role="alert"></div>
+        <section id="continuation-note" class="continuation-note" hidden aria-live="polite">
+          <h2>你正在接續一筆 Threads 查核</h2>
+          <p id="continuation-time"></p>
+          <p>原文、網址和查核結果已經帶入，下方的線上諮詢也會接著這筆查核，不用重新說明。</p>
+          <a href="#support">前往線上諮詢 <svg class="i"><use href="#i-arrow" /></svg></a>
+          <p class="small-note">這是公開貼文的查核紀錄，有連結的人都能看到，保留 7 天。你在這裡的私人對話不會被分享。</p>
         </section>
-        <section class="result-panel panel" aria-live="polite">
-          <div id="result-empty" class="empty-result">
-            <div class="empty-icon">⌕</div>
-                        <h2>不急著下結論，<br />先把線索看清楚。</h2>
-            <p>
-              查核結果會顯示在這裡。<br />我們會說明看見了什麼，以及還不知道什麼。
-            </p>
-            <div class="empty-principles">
-              <span>01 / 看見話術</span><span>02 / 查詢連結</span
-              ><span>03 / 整理下一步</span>
+
+        <div class="workspace">
+          <section class="panel check-panel" id="check">
+            <h2 class="panel-title"><span class="step">1</span>貼上可疑內容</h2>
+            <form id="check-form" novalidate>
+              <label for="post">內容或網址</label>
+              <textarea
+                id="post"
+                name="post"
+                rows="8"
+                maxlength="8000"
+                minlength="4"
+                required
+                placeholder="例如：投資老師說每天穩定獲利 3%，但出金前要先繳稅…&#10;&#10;也可以貼 Threads 公開貼文的網址。"
+              ></textarea>
+              <div class="input-meta">
+                <button type="button" id="example" class="text-button">用範例試試</button>
+                <span id="count">0 / 8,000</span>
+              </div>
+              <div class="consent-row">
+                <input id="consent" type="checkbox" required />
+                <label for="consent">我知道內容會送到 AI 與 vTaiwan 服務分析，網址和錢包地址會送到 GoPlus 查詢。查核輸入與結果保留七天；不要貼密碼、私鑰或身分證字號。</label>
+              </div>
+              <p id="form-error" class="form-error" role="alert" hidden></p>
+              <button type="submit" class="primary-button" id="check-button">開始查核</button>
+            </form>
+            <p class="small-note">網址和文字會分開判斷。如果讀不到網址的內容，會請你把文字貼上來。</p>
+          </section>
+
+          <section class="panel result-panel" aria-live="polite">
+            <h2 class="panel-title"><span class="step">2</span>查核結果</h2>
+
+            <div id="result-empty" class="empty-result">
+              <p>送出後，結果會顯示在這裡。我們會檢查：</p>
+              <ul>
+                <li>有沒有常見的詐騙話術</li>
+                <li>網址和錢包地址有沒有被標記</li>
+                <li>可能走到詐騙的哪一步</li>
+                <li>你接下來該怎麼做</li>
+              </ul>
             </div>
-          </div>
-          <div id="result-loading" role="status" class="result-loading" hidden>
-            <div class="loading-spinner" aria-hidden="true"></div>
-            <h2>正在幫你看，請稍候…</h2>
-            <p>通常需要 10–40 秒。下列為預估處理流程，不代表各步驟已完成；請等候實際結果。</p>
-            <ol class="loading-steps">
-              <li data-step="0">讀取你貼上的內容</li>
-              <li data-step="1">查詢連結與錢包地址</li>
-              <li data-step="2">比對常見詐騙話術</li>
-              <li data-step="3">整理結果與下一步</li>
-            </ol>
-          </div>
-          <div id="result" hidden>
-            <div class="result-top">
-              <span class="eyebrow">查核結果</span
-              ><span id="result-mode" class="mode-pill"></span>
-            </div>
-            <div id="result-badge" class="result-badge"></div>
-            <h2 id="result-title"></h2>
-            <p id="result-summary" class="result-summary"></p>
-            <div id="urgent" class="urgent" hidden>
-              <strong>現在先做這兩件事</strong>
-              <ol>
-                <li>停止任何付款、轉帳，也不要連接錢包。</li>
-                <li>不確定時，先打 165 反詐騙諮詢專線問問看。</li>
+
+            <div id="result-loading" class="result-loading" hidden>
+              <p class="loading-title"><span class="loading-spinner" aria-hidden="true"></span>查核中，約需 10–40 秒</p>
+              <p class="small-note">以下為預估流程，不代表各步驟已完成。請不要關閉頁面，也不用重複送出。</p>
+              <ol class="loading-steps">
+                <li data-step="0">讀取內容</li>
+                <li data-step="1">查詢網址與錢包地址</li>
+                <li data-step="2">比對常見詐騙話術</li>
+                <li data-step="3">整理結果</li>
               </ol>
-              <div class="urgent-actions">
-                <a class="urgent-call" href="tel:165">撥打 165</a>
-                <button type="button" class="urgent-paid" id="urgent-paid">我已經付錢了 →</button>
-              </div>
             </div>
+
+            <div id="result" hidden>
+              <div class="risk-head">
+                <div id="result-badge" class="result-badge"></div>
+                <h3 id="result-title"></h3>
+                <p id="result-summary" class="result-summary"></p>
+                <div id="urgent" class="urgent" hidden>
+                  <p class="urgent-title"><svg class="i"><use href="#i-alert" /></svg>現在先做這兩件事</p>
+                  <ol>
+                    <li>停止付款、轉帳，不要連接錢包。</li>
+                    <li>不確定的話，打 165 問。</li>
+                  </ol>
+                  <div class="urgent-actions">
+                    <a class="btn btn-danger" href="tel:165"><svg class="i"><use href="#i-phone" /></svg>撥打 165</a>
+                    <button type="button" class="btn btn-outline-danger" id="urgent-paid">我已經付錢了</button>
+                  </div>
+                </div>
+              </div>
+              <section id="known-section" class="known" hidden>
+                <h3><svg class="i"><use href="#i-alert" /></svg>注意：這些帳號有使用者回報紀錄</h3>
+                <p class="known-sub">以下是社群回報，未經官方查證，不代表犯罪認定。</p>
+                <ul id="known-list" class="known-list"></ul>
+              </section>
+              <div class="result-meta">
+                <span id="content-note" class="content-note"></span>
+                <span id="result-mode" class="mode-pill"></span>
+              </div>
+
+              <section id="stage-section" class="result-block stage-section" hidden>
+                <h3>對照殺豬盤<span class="term-note">（假投資詐騙）</span>的四個步驟</h3>
+                <p class="stage-sub">殺豬盤通常照這四步走，越後面越難拿回錢。</p>
+                <div class="stage-track-wrap">
+                  <div class="stage-rail"><span id="stage-fill"></span></div>
+                  <ol id="stage-track" class="stage-track" aria-label="殺豬盤四個步驟"></ol>
+                </div>
+                <div id="stage-now" class="stage-now"></div>
+                <p class="stage-hint">這是依內容推測，不代表犯罪認定。</p>
+              </section>
+
+              <section class="result-block">
+                <h3>找到的詐騙話術</h3>
+                <div id="signals"></div>
+              </section>
+
+              <details id="analysis-details" class="result-block analysis-details"><summary>詳細查核與資料來源</summary>
             <p id="cache-notice" class="content-note" hidden></p>
-            <div id="content-note" class="content-note"></div>
-            <div id="stage-section" class="stage-section" hidden>
-              <div class="stage-head">
-                                <h3>這套劇本，你可能走到第幾步？</h3>
-                <p class="stage-sub">對照常見的四種模式；有相似文字不代表對方涉及詐騙。</p>
-              </div>
-              <div class="stage-track-wrap">
-                <div class="stage-rail"><span id="stage-fill"></span></div>
-                <ol id="stage-track" class="stage-track" aria-label="殺豬盤常見四階段"></ol>
-              </div>
-              <div id="stage-now" class="stage-now"></div>
-              <p class="stage-hint">依貼文內容推測，僅供對照，不是犯罪認定。</p>
-            </div>
-            <h3>值得注意的訊號</h3>
-            <div id="signals"></div>
             <div id="links-section" hidden>
               <h3>連結與地址情報</h3>
               <div id="links"></div>
@@ -180,195 +224,231 @@
               <h3>綜合總結</h3>
               <p id="final-summary"></p>
             </section>
-            <div class="next-step" id="next-step">
-              <h3>接下來，你可以這樣做</h3>
-              <div class="paid-switch" role="tablist" aria-label="你的狀況">
-                <button type="button" role="tab" id="tab-unpaid" aria-selected="true" aria-controls="steps-unpaid">我還沒付錢</button>
-                <button type="button" role="tab" id="tab-paid" aria-selected="false" aria-controls="steps-paid" tabindex="-1">我已經付錢了</button>
-              </div>
-              <ol id="steps-unpaid" class="next-steps" role="tabpanel" aria-labelledby="tab-unpaid">
-                <li><strong>先停下來</strong>不付款、不轉帳、不連接錢包，也不下載對方給的 App。</li>
-                <li><strong>留下證據</strong>截圖保存對話、對方帳號、網址與收款資訊。</li>
-                <li><strong>用獨立管道查證</strong>自己搜尋官方網站或撥打 165，不要用對方給的連結或電話。</li>
-                <li><strong>跟一個信任的人說</strong>說出來，常常就能看見原本沒注意到的破綻。</li>
-              </ol>
-              <ol id="steps-paid" class="next-steps" role="tabpanel" aria-labelledby="tab-paid" hidden>
-                <li><strong>盡快撥打 165 或到警局報案</strong>越早報案，越有機會攔下款項。準備好轉帳紀錄、對方帳號或錢包地址。</li>
-                <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，詢問能否協助處理這筆交易。若是從交易所轉出加密貨幣，也聯絡該交易所客服，並提供交易編號（TxID）。</li>
-                <li><strong>不要再付任何錢</strong>「解凍費」「稅金」「保證金」付了也不會讓錢回來；也要小心自稱能幫你追回款項的人，那常是第二次詐騙。</li>
-                <li><strong>下載查核報告</strong>把這次的原文與風險訊號一起帶去報案。<button type="button" class="inline-download" data-download>↓ 下載查核報告</button></li>
-              </ol>
-              <a class="next-chat" href="#support">想先跟人聊聊、整理一下？ <span>→</span></a>
-            </div>
-            <div class="report-card">
-              <div class="report-head">
-                <span class="report-icon" aria-hidden="true">↓</span>
-                <div>
-                  <h3>把這次查核存成報告</h3>
-                  <p>報案、找銀行或跟家人說明時，直接拿出來用。</p>
-                </div>
-              </div>
-              <ul class="report-includes">
-                <li>風險等級與可能的詐騙階段</li>
-                <li>對方說過的關鍵話術原文</li>
-                <li>網址與錢包地址查詢結果</li>
-                <li>報案時要準備的清單</li>
-              </ul>
-              <button type="button" class="report-button" data-download>↓ 下載查核報告</button>
-              <p class="report-meta">純文字檔（.txt），手機、電腦都能直接打開；在你的裝置上產生，不會另外上傳。</p>
-            </div>
-            <p id="result-notice" class="small-note"></p>
-          </div>
-        </section>
-      </div>
-      <section class="support-section" id="support">
-        <div class="support-intro">
+              </details>
 
-          <h2>先照顧你，<br />再一起整理下一步。</h2>
-          <p>
-            覺得不安、自責，或不知道該怎麼報案？<br />這裡可以先聊。不需要把一切都說清楚才開口。
-          </p>
-          <div class="support-boundary">
-            <span>✳</span>
-            <p>
-              AI
-              提供情緒支持與一般法律資訊，不能取代心理師、律師或緊急服務，也不會替你報案。
-            </p>
-          </div>
-          <label class="region-label" for="region"
-            >求助地區<select id="region">
-              <option value="TW">台灣</option>
-              <option value="OTHER">其他／尚未確認</option>
-            </select></label
-          ><div class="support-actions">
-            <button id="download" class="outline-button" type="button" data-download>
-              ↓ 下載查核報告
-            </button>
-            <p class="small-note">純文字檔，手機電腦都能開，可以直接提供給 165 或銀行。</p>
-          </div>
-          <div class="clear-row">
-            <button id="clear" class="danger-link" type="button">清除內容，重新開始</button>
-            <span id="clear-confirm" class="clear-confirm" hidden>
-              會清除本次私人會話的查核與聊天，無法復原。保留七天的查核輸入、結果與公開快照不會因此刪除。
-              <button type="button" id="clear-yes" class="danger-button">確定清除</button
-              ><button type="button" id="clear-no" class="subtle-button">取消</button>
-            </span>
-          </div>
-          <p class="small-note">
-            私人聊天一小時後失效，過期內容每分鐘自動清理；重啟服務會清除。查核輸入與結果保留七天供重複比對；公開 Threads 快照也保留七天，不含私人聊天。清除內容只清除私人會話。AI
-            與查詢供應商依自身政策處理送出資料。下載紀錄含你的輸入，請妥善保存。
-          </p>
+              <section class="result-block next-step" id="next-step">
+                <h3>接下來怎麼做</h3>
+                <div class="paid-switch" role="tablist" aria-label="你的狀況">
+                  <button type="button" role="tab" id="tab-unpaid" aria-selected="true" aria-controls="steps-unpaid">還沒付錢</button>
+                  <button type="button" role="tab" id="tab-paid" aria-selected="false" aria-controls="steps-paid" tabindex="-1">已經付錢</button>
+                </div>
+                <ol id="steps-unpaid" class="next-steps" role="tabpanel" aria-labelledby="tab-unpaid">
+                  <li><strong>先不要付錢</strong>不付款、不轉帳、不連接錢包，也不要下載對方給的 App。</li>
+                  <li><strong>截圖留證據</strong>對話、對方帳號、網址、收款資訊都截下來。</li>
+                  <li><strong>自己查，不用對方給的管道</strong>自己搜尋官方網站，或打 165 問。不要用對方給的連結或電話。</li>
+                  <li><strong>跟家人或朋友說</strong>旁人比較容易看出問題。</li>
+                </ol>
+                <ol id="steps-paid" class="next-steps" role="tabpanel" aria-labelledby="tab-paid" hidden>
+                  <li><strong>馬上打 165 或到警察局報案</strong>越早報案，越有機會攔下款項。準備好轉帳紀錄、對方帳號或錢包地址。</li>
+                  <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。</li>
+                  <li><strong>不要再付任何錢</strong>「解凍費」「稅金」「保證金」付了也拿不回來。說能幫你追回款項的人，常常是第二次詐騙。</li>
+                  <li><strong>下載查核報告，帶去報案</strong>報告裡有對方說過的話和網址查詢結果。</li>
+                </ol>
+                <a class="next-chat" href="#support">想找人聊聊？前往線上諮詢 <svg class="i"><use href="#i-arrow" /></svg></a>
+              </section>
+
+              <section id="flag-section" class="result-block flag-section" hidden>
+                <h3><svg class="i"><use href="#i-flag" /></svg>回報這些帳號，提醒下一個人</h3>
+                <p class="flag-sub">有效回報達公開門檻後會顯示回報則數，不代表人數或官方認定；不公開你的名字或對話。回報與申訴資料加密保存 30 天。</p>
+                <form id="flag-form" novalidate>
+                  <fieldset>
+                    <legend class="sr-only">要回報的帳號</legend>
+                    <div id="flag-accounts" class="flag-accounts"></div>
+                  </fieldset>
+                  <div class="consent-row" id="flag-consent-row">
+                    <input type="checkbox" id="flag-consent" />
+                    <label for="flag-consent">這些帳號是對方給我的，我回報的內容屬實。故意亂回報可能要負法律責任。</label>
+                  </div>
+                  <p id="flag-error" class="form-error" role="alert" hidden></p>
+                  <button type="submit" class="btn btn-primary" id="flag-button"><svg class="i"><use href="#i-flag" /></svg>回報帳號</button>
+                </form>
+                <p id="flag-done" class="flag-done" role="status" hidden></p>
+              </section>
+
+              <section class="report-card">
+                <div class="report-text">
+                  <h3>下載查核報告</h3>
+                  <p>報案或找銀行時可以直接出示。包含風險判斷、對方說過的話、網址查詢結果和報案準備清單。</p>
+                </div>
+                <button type="button" class="btn btn-primary report-button" data-download>
+                  <svg class="i"><use href="#i-download" /></svg>下載報告（.txt）
+                </button>
+                <p class="report-meta">報告在你的裝置上產生，不會另外上傳。</p>
+              </section>
+
+              <p id="result-notice" class="result-notice"></p>
+            </div>
+          </section>
         </div>
-        <div class="chat-panel panel">
-          <div class="chat-header">
-            <div>
-              <span class="chat-dot"></span><strong>ChainGuard 陪你聊</strong
-              ><small>AI 助手</small>
+      </div>
+
+      <section class="lookup" id="lookup">
+        <div class="wrap">
+          <div class="lookup-head">
+            <h2 class="section-title">查帳號，<mark>看有沒有人回報過</mark></h2>
+            <p class="section-sub">對方給你的社群帳號、LINE ID、電話、銀行帳號、錢包地址或網址，貼一個上來就能查。不用登入，不會通知對方。</p>
+          </div>
+          <form id="lookup-form" class="lookup-form" novalidate>
+            <label for="lookup-input" class="sr-only">要查的帳號</label>
+            <div class="lookup-field">
+              <svg class="i"><use href="#i-search" /></svg>
+              <input id="lookup-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder="例如 LINE ID、0912…、銀行帳號、TRX／USDT 錢包地址、網址" />
+              <span id="lookup-type" class="lookup-type" aria-live="polite" hidden></span>
             </div>
-            <span>一個問題，一個小步驟</span>
-          </div>
-          <div class="chat-modes" role="group" aria-label="聊天模式">
-            <button
-              type="button"
-              data-mode="general"
-              class="active"
-              aria-pressed="true"
-            >
-              一起釐清</button
-            ><button type="button" data-mode="emotional" aria-pressed="false">
-              我需要情緒支持</button
-            ><button type="button" data-mode="legal" aria-pressed="false">
-              我想了解法律求助
-            </button>
-          </div>
-          <div id="messages" class="messages" role="log" aria-label="聊天紀錄">
-            <div class="message assistant">
-              <span>ChainGuard</span>
-              <p class="welcome-text">你好，我在這裡。無論你是想查證一篇貼文，還是已經遇到讓你難受的事，我們都可以慢慢整理。現在最讓你擔心的是什麼？</p>
-            </div>
-          </div>
-          <div class="chat-suggestions">
-            <button type="button" data-suggestion="我好像被騙了，現在很自責。">
-              我很自責，不知道怎麼辦</button
-            ><button
-              type="button"
-              data-suggestion="我已經轉帳了，在台灣要如何保留證據和報案？"
-            >
-              已經轉帳，下一步怎麼做？</button
-            ><button type="button" data-suggestion="有人拉我進投資群組，說老師會帶單，這可信嗎？">
-              投資群組說老師會帶單，可信嗎？
-            </button>
-          </div>
-          <p class="chat-safety"><span aria-hidden="true">!</span>請勿提供帳號密碼、OTP 驗證碼或私鑰。真正的客服和警察都不會跟你要這些。</p>
-          <form id="chat-form">
-            <label class="sr-only" for="chat-input">你的訊息</label
-            ><textarea
-              id="chat-input"
-              rows="2"
-              maxlength="2000"
-              required
-              placeholder="你可以從現在的感受，或一個問題開始…"
-            ></textarea
-            ><button type="submit" id="send" aria-label="送出訊息">↑</button>
+            <label class="lookup-kind-label" for="lookup-kind">帳號類型<select id="lookup-kind"><option value="">自動辨識</option><option value="social">社群帳號</option><option value="line">LINE ID</option><option value="phone">電話</option><option value="bank">銀行帳號</option><option value="wallet">錢包地址</option><option value="url">網址</option></select></label><button type="submit" class="btn btn-primary btn-lg" id="lookup-button">查詢</button>
           </form>
-          <div class="chat-footer">
-            <span id="chat-status" role="status">訊息會傳送至 AI 服務。</span
-            ><span>心理支持 · 一般法律資訊</span>
+          <p id="lookup-error" class="form-error" role="alert" hidden></p>
+          <p class="small-note">查詢會比對使用者回報；網址與支援鏈的錢包地址會送到 GoPlus。回報與申訴資料加密保存 30 天，申訴由人工復核；請保存追蹤碼查詢狀態。</p>
+
+          <div id="lookup-result" class="panel lookup-result" hidden aria-live="polite">
+            <div class="lookup-status" id="lookup-status">
+              <p class="lookup-kicker" id="lookup-kicker"></p>
+              <h3 id="lookup-title"></h3>
+              <p class="lookup-value"><span id="lookup-type-label"></span><code id="lookup-value"></code></p>
+            </div>
+            <div class="lookup-body">
+              <section class="lookup-block">
+                <h4>紀錄來源</h4>
+                <ul id="lookup-sources" class="lookup-sources"></ul>
+              </section>
+              <section class="lookup-block" id="chain-block" hidden>
+                <h4>供應商風險情報</h4>
+                <div class="chain-score">
+
+                  <p><strong id="chain-level"></strong><span id="chain-num"></span></p>
+                </div>
+                <ul id="chain-reasons" class="chain-reasons"></ul>
+              </section>
+              <div class="lookup-actions">
+                <a class="btn btn-primary" href="#check" id="lookup-to-check"><svg class="i"><use href="#i-arrow" /></svg>貼上對話，一起查</a>
+                <a class="btn btn-outline" href="tel:165"><svg class="i"><use href="#i-phone" /></svg>撥打 165</a>
+              </div>
+              <p class="lookup-note">「使用者回報」沒有經過警方查證；有沒有犯罪要由警方和法院認定。沒有紀錄也不代表一定安全。</p>
+              <details class="appeal">
+                <summary>這是你的帳號，被誤報了嗎？</summary>
+                <form id="appeal-form" novalidate>
+                  <label for="appeal-text" class="field-label">說明情況</label>
+                  <textarea id="appeal-text" rows="3" maxlength="1000"></textarea>
+                  <label for="appeal-contact" class="field-label">聯絡 Email（選填）</label>
+                  <input id="appeal-contact" type="email" autocomplete="email" />
+                  <p id="appeal-error" class="form-error" role="alert" hidden></p>
+                  <button type="submit" id="appeal-button" class="btn btn-outline btn-sm">送出申訴</button>
+                </form>
+                <p id="appeal-done" class="flag-done" role="status" hidden></p>
+                <form id="appeal-status-form" class="appeal-status-form">
+                  <label for="appeal-ticket">申訴追蹤碼</label>
+                  <input id="appeal-ticket" maxlength="200" autocomplete="off" />
+                  <button type="submit" id="appeal-status-button" class="btn btn-outline">查詢處理狀態</button>
+                  <p id="appeal-status-error" class="form-error" role="alert" hidden></p>
+                  <p id="appeal-status-result" role="status" hidden></p>
+                </form>
+              </details>
+            </div>
           </div>
         </div>
       </section>
+
+      <section class="support-section" id="support">
+        <div class="wrap"><div class="support-grid">
+          <div class="support-intro">
+            <h2 class="section-title">線上諮詢</h2>
+            <p>不知道怎麼辦、心裡很亂，或想知道怎麼報案，都可以在這裡問。</p>
+            <p class="support-boundary">AI 只提供一般資訊和情緒支持，不能取代律師、心理師或警察，也不會幫你報案。</p>
+            <label class="field-label" for="region">你在哪裡？</label>
+            <select id="region">
+              <option value="TW">台灣</option>
+              <option value="OTHER">其他地區／不確定</option>
+            </select>
+            <div class="support-actions">
+              <button id="download" class="btn btn-outline" type="button" data-download>
+                <svg class="i"><use href="#i-download" /></svg>下載查核報告
+              </button>
+            </div>
+            <div class="clear-row">
+              <button id="clear" class="text-button danger" type="button">清除這次的內容</button>
+              <span id="clear-confirm" class="clear-confirm" hidden>
+                會清除本次私人會話與本頁輸入，無法復原。查核輸入、結果與公開快照仍依七天期限保留；社群回報與申訴保留 30 天。
+                <button type="button" id="clear-yes" class="btn btn-danger btn-sm">確定清除</button>
+                <button type="button" id="clear-no" class="btn btn-outline btn-sm">取消</button>
+              </span>
+            </div>
+            <p class="small-note">私人對話 1 小時後自動刪除。一般查核輸入、結果與分享出去的 Threads 查核紀錄保留 7 天，不含私人對話。AI 與查詢服務會依各自的隱私政策處理資料。下載的報告含有你貼上的內容，請小心保存。</p>
+          </div>
+
+          <div class="panel chat-panel">
+            <div class="chat-header">
+              <strong>ChainGuard 線上諮詢</strong><small>AI 回覆</small>
+            </div>
+            <div class="chat-modes" role="group" aria-label="諮詢類型">
+              <button type="button" data-mode="general" class="active" aria-pressed="true">一般問題</button>
+              <button type="button" data-mode="emotional" aria-pressed="false">情緒支持</button>
+              <button type="button" data-mode="legal" aria-pressed="false">報案與法律</button>
+            </div>
+            <div id="messages" class="messages" role="log" aria-label="對話紀錄">
+              <div class="message assistant">
+                <span>ChainGuard</span>
+                <p class="welcome-text">你好，請問遇到什麼狀況？可以直接說，也可以從下面的問題開始。</p>
+              </div>
+            </div>
+            <div class="chat-suggestions">
+              <button type="button" data-suggestion="我好像被騙了，現在很自責。">我好像被騙了，很自責</button>
+              <button type="button" data-suggestion="我已經轉帳了，在台灣要如何保留證據和報案？">已經轉帳，下一步怎麼做？</button>
+              <button type="button" data-suggestion="有人拉我進投資群組，說老師會帶單，這可信嗎？">投資群組說老師會帶單，可信嗎？</button>
+            </div>
+            <p class="chat-safety"><svg class="i"><use href="#i-lock" /></svg>不要提供帳號密碼、OTP 驗證碼或私鑰。真正的客服和警察不會跟你要這些。</p>
+            <form id="chat-form">
+              <label class="sr-only" for="chat-input">你的訊息</label>
+              <textarea id="chat-input" rows="2" maxlength="2000" required placeholder="輸入你的問題…"></textarea>
+              <button type="submit" id="send" aria-label="送出訊息"><svg class="i"><use href="#i-send" /></svg></button>
+            </form>
+            <div class="chat-footer">
+              <span id="chat-status">訊息會送到 AI 服務。</span>
+            </div>
+          </div>
+        </div></div>
+      </section>
+
       <section class="resources" id="resources">
-        <div class="resource-heading">
-                    <h2>需要真人協助時，這些地方可以開始。</h2>
-          <p>以下為台灣官方或專業機構資源。其他地區請聯絡當地的相應機構。</p>
-        </div>
-        <div class="hotline">
-          <div>
-            <strong>現在就想找真人問？</strong>
-            <p>165 反詐騙諮詢專線，可以諮詢、也可以報案。</p>
+        <div class="wrap">
+          <h2 class="section-title">求助<mark>管道</mark></h2>
+          <p class="section-sub">以下是台灣的官方與專業機構。不在台灣的話，請聯絡當地相關單位。</p>
+          <div class="hotline">
+            <div>
+              <strong>反詐騙諮詢專線 165</strong>
+              <p>可以諮詢，也可以報案。</p>
+            </div>
+            <a href="tel:165" class="btn btn-primary hotline-call"><svg class="i"><use href="#i-phone" /></svg>撥打 165</a>
           </div>
-          <a href="tel:165" class="hotline-call">撥打 165</a>
-        </div>
-        <div class="resource-grid">
-          <a
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://www.npa.gov.tw/ch/app/data/view?id=19146&amp;module=wg036&amp;serno=97fe77b6-c153-443d-94bc-196a8d4447b2"
-            ><span>反詐諮詢與報案</span>
-            <h3>警政署 · 165 <b>↗</b></h3>
-            <p>
-              有詐騙疑慮，保存事證並向警方求助。若已付款，也請立即聯絡原付款機構。
-            </p></a
-          ><a
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://www.laf.org.tw/tel-ext"
-            ><span>了解法律求助管道</span>
-            <h3>法律扶助基金會 <b>↗</b></h3>
-            <p>
-              查詢法律諮詢、申請資格與適用的服務；案件結果與款項追回無法保證。
-            </p></a
-          ><a
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://wellbeing.mohw.gov.tw/kid/pstunt/3/3329"
-            ><span>照顧情緒與心理復原</span>
-            <h3>衛福部 · 心快活 <b>↗</b></h3>
-            <p>
-              理解受騙後的感受，尋找支持。若有立即安全危險，請聯絡當地緊急服務。
-            </p></a
-          >
+          <div class="resource-grid">
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              href="https://www.npa.gov.tw/ch/app/data/view?id=19146&amp;module=wg036&amp;serno=97fe77b6-c153-443d-94bc-196a8d4447b2"
+            >
+              <span>報案與反詐諮詢</span>
+              <h3>內政部警政署 165 <svg class="i"><use href="#i-external" /></svg></h3>
+              <p>懷疑被騙時，保存證據並向警方報案。已經付款的話，也要馬上聯絡付款的銀行或機構。</p>
+            </a>
+            <a target="_blank" rel="noopener noreferrer" href="https://www.laf.org.tw/tel-ext">
+              <span>法律諮詢</span>
+              <h3>法律扶助基金會 <svg class="i"><use href="#i-external" /></svg></h3>
+              <p>查詢法律諮詢、申請資格和服務內容。無法保證案件結果或追回款項。</p>
+            </a>
+            <a target="_blank" rel="noopener noreferrer" href="https://wellbeing.mohw.gov.tw/kid/pstunt/3/3329">
+              <span>心理支持</span>
+              <h3>衛福部 心快活 <svg class="i"><use href="#i-external" /></svg></h3>
+              <p>被騙後的自責、焦慮都很常見，這裡可以找到支持。有立即危險時，請打 110 或 119。</p>
+            </a>
+          </div>
         </div>
       </section>
-      <footer>
-        <a href="./" class="footer-brand"
-          >ChainGuard<span>先查證，也先照顧你。</span></a
-        >
-        <p>
-          風險初篩不是犯罪認定。未命中標籤，不代表安全。<br />官方資源核對：2026-12-06
-          · 私人聊天隔離；公開案件連結只分享原文與查核快照。
-        </p>
-              </footer>
+
+      <footer class="site-footer">
+        <div class="wrap footer-inner">
+          <a href="./" class="footer-brand">ChainGuard 防詐查核</a>
+          <p>查核結果只是風險初篩，不是犯罪認定；沒有找到風險，不代表一定安全。<br />官方資源核對日期：2026-12-06。私人對話彼此隔離；分享連結只包含原文與查核紀錄。</p>
+        </div>
+      </footer>
     </main>
   </body>
 </html>

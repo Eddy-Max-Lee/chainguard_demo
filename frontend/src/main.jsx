@@ -24,6 +24,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import "./style.css";
+import CommunityModeration from "./CommunityModeration.jsx";
 import IntelligenceRegistry from "./IntelligenceRegistry.jsx";
 import IntelligenceNetwork from "./IntelligenceNetwork.jsx";
 
@@ -249,6 +250,7 @@ function App() {
           >
             <ScanLine size={18} /> 查核紀錄
           </button>
+          <button className={screen === "community" ? "nav-active" : ""} onClick={() => setScreen("community")}><MessageSquare size={18} /> 回報與申訴</button>
           <button onClick={() => setModal(true)}>
             <Wallet size={18} /> 地址風險查詢
           </button>
@@ -272,7 +274,9 @@ function App() {
           <div>
             工作空間 <ChevronRight size={13} />{" "}
             <strong>
-              {screen === "network"
+              {screen === "community"
+                ? "回報與申訴"
+                : screen === "network"
                 ? "關聯調查"
                 : screen === "intelligence"
                   ? "查核紀錄"
@@ -305,9 +309,12 @@ function App() {
           >
             關聯調查
           </button>
+          <button type="button" onClick={() => setScreen("community")} aria-current={screen === "community" ? "page" : undefined}>回報與申訴</button>
         </nav>
         <main>
-          {screen === "intelligence" ? (
+          {screen === "community" ? (
+            <CommunityModeration />
+          ) : screen === "intelligence" ? (
             <IntelligenceRegistry />
           ) : screen === "network" ? (
             <IntelligenceNetwork />

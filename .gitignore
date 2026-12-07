@@ -51,6 +51,7 @@ deploy/backups/
 *.db
 *.pem
 *.key
+*.key.*
 *.log
 *.bak
 .git-credentials
