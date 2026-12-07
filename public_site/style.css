@@ -2120,3 +2120,5 @@ select:hover {
 
 /* Brand links keep the same accessible target as the other navigation. */
 .brand, .footer-brand { min-height: 44px; display: inline-flex; align-items: center; }
+
+.icon-definitions { position: absolute; }

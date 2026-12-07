@@ -53,3 +53,14 @@ UX config 自動啟動靜態驗收服務，功能資料由測試 mock；API 測�
 ## 人工驗收限制
 
 WebKit 為 iPhone 瀏覽器模擬，不宣稱已完成實體 iPhone Safari 操作。TXT 已檢查下載與 BOM／UTF-8，未直接操作 Windows 記事本。公開回報依瀏覽器識別而非身份驗證，回報數不等於不同人的數量；仍需人工審核。
+
+## 正式站檢查（2026-12-07）
+
+- 公開頁、健康檢查、hero／步驟插圖、會話、社群帳號與錢包 lookup 均 HTTP 200。
+- 真實錢包查詢回應保留 GoPlus 的 `honeypot_related_address`、`phishing_activities` 與原供應商時間；畫面顯示「命中供應商風險標籤」，沒有將它改成未命中。
+- Chromium 實際載入 Google Fonts：Noto Serif TC 四個匹配字型 face 都為 loaded；清除不必要的行內樣式後，securitypolicyviolation 為空。
+- 本機後台健康與待審清單 HTTP 200；同樣清單與 intelligence records 在公開站 HTTP 404。
+- 三個 systemd 服務 active；社群資料庫、加密 key、初始化 lock 均 0660 且屬 chainguard-handoffs 群組。
+- 正式公開站完整瀏覽器回歸：8 passed，0 unexpected／flaky。
+- 正式後台完整瀏覽器回歸：10 passed（含回報／申訴人工審核）。未建立正式示範回報或申訴資料。
+- 畫面：[桌面](public-desktop.png)、[手機](public-mobile.png)。為正式站空白起始頁，沒有私人內容。

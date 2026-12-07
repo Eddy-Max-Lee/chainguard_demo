@@ -55,6 +55,13 @@ ChainGuard 是金融與 Web3 詐騙風險初篩 MVP。使用者在 Threads 標�
 
 `COMMUNITY_DB_PATH` 可覆寫社群資料庫路徑，預設位於 `ANALYSIS_DB_PATH` 的同一資料夾。部署範例使用 `/var/lib/chainguard-handoffs/community.sqlite3`；相鄰的 `.key` 是加密金鑰，備份與還原需一起保存並限制存取，遺失金鑰不能解密。Google Fonts 精確放行 `fonts.googleapis.com`（樣式）與 `fonts.gstatic.com`（字型）；其他來源邊界保留。
 
+<details>
+<summary>查看手冊版網站畫面</summary>
+
+![手冊版公開網站](aidlc/spaces/default/intents/261206-chainguard-mvp/handbook-port-20261207/public-desktop.png)
+
+</details>
+
 新版移植與回報流程的 [驗收紀錄](aidlc/spaces/default/intents/261206-chainguard-mvp/handbook-port-20261207/acceptance.md) 包含來源、行為邊界與測試命令。
 
 ## 查核知識庫與 Level 4 關聯調查

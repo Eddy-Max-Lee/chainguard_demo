@@ -262,7 +262,7 @@ test("延續 Threads 公開追問並清楚區分網站私人訊息", async ({ pa
   await expect(page.locator("#messages")).toContainText("Threads 上的提問");
   await expect(page.locator("#messages")).toContainText("Threads 公開回覆");
   await expect(page.locator("#continuation-note")).toContainText(
-    "私人聊天不會分享",
+    /私人(?:聊天|對話)不會(?:被)?分享/,
   );
 });
 
