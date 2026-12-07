@@ -58,6 +58,8 @@ tesseract --list-langs
 
 需包含 `chi_tra`、`chi_sim`、`eng`；`GET /chainguard/api/health` 的 `ocr_available` 表示本機辨識可用。`POST /chainguard/api/ocr` 接受 `{ "image": "data:image/png;base64,...", "consent": true }`，需要同源會話；單次辨識限流且只允許一個並行工作。更新 Nginx 時使用本專案的 [locations](deploy/chainguard-locations.conf) 與 [limits](deploy/chainguard-limits.conf)，圖片端點限制6MB，勿直接套用文字端點32KB。
 
+圖片OCR的 [驗收與真實辨識紀錄](aidlc/spaces/default/intents/261206-chainguard-mvp/image-ocr-20261207/acceptance.md) 包含合成測試圖片、公開上傳與已知限制。
+
 ## 手冊版介面與社群查帳號
 
 公開網站已移植新版米白／橄欖綠手冊介面、Open Peeps 插圖與 Google Fonts 的 Noto Serif TC。風險摘要、手法階段與行動建議直接呈現；原有事實查核、綜合總結、快取及供應商查詢時間，保留在預設收合的「詳細查核與資料來源」。Threads 案件與公私對話來源照常延續。

@@ -25,3 +25,12 @@ TRANSFER USDT 7319
 重跑：`.venv/bin/pytest -q`、`.venv/bin/ruff check sentinel tests`；在frontend執行`npx playwright test -c playwright.ux.config.js`。OCR依賴安裝方式見README。
 
 完整瀏覽器UX回歸JSON：81 passed、1個預期skip、0 unexpected／flaky（Chromium＋WebKit，含桌機及手機）。本機記錄 `.tools/ocr-ux-report.json`。
+
+## 正式環境
+
+- 公開健康檢查HTTP200，ocr_available=true；Tesseract能在公開服務DynamicUser與記憶體限制下執行。
+- 40,184 bytes的JSON圖片請求（超過舊32KB界線）HTTP200，辨識出上述繁中與英文；第二次相同圖片cache.hit=true。首次約0.93秒，快取約0.07秒，僅此測試圖片的實測，不代表固定效能。
+- 原分析API的33KB請求仍HTTP413。
+- 真正Chromium瀏覽器上傳該圖片並點辨識，文字成功加入可編輯欄，沒有自動送出查核。[操作畫面](website-ocr.png)。
+- 對正式站執行OCR介面回歸（API資料由測試隔離mock）：Chromium與WebKit共20 passed、0 flaky／unexpected。
+- Nginx語法檢查通過並reload，公開站／Threads／operator三服務active。Threads僅驗證可讀圖片欄位，真實帶圖貼文尚待樣本驗證；未手動發送測試回覆。
