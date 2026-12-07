@@ -11,6 +11,7 @@ import httpx
 
 from .analysis_summary import final_summary
 from .fact_check import FactChecker
+from .intelligence_store import IntelligenceCacheMixin
 from .providers import CareAgent, GoPlus
 from .risk import SIGNALS, extract_signals
 from .wallet_addresses import extract_addresses
@@ -179,8 +180,8 @@ def threads_description(url, client):
     return None
 
 
-class PublicIntelligence:
-    def __init__(self, config, client=None):
+class PublicIntelligence(IntelligenceCacheMixin):
+    def __init__(self, config, client=None, store=None):
         self.agent = CareAgent(config, client=client)
         self.client = client or httpx.Client(timeout=10, follow_redirects=False)
         self.checker = LinkChecker(self.client)
@@ -190,6 +191,8 @@ class PublicIntelligence:
             config.get("GO_PLUS_LAB_APP_SECRET", ""),
             client=self.client,
         )
+
+        self._init_intelligence_cache(config, store)
 
     @property
     def configured(self):
@@ -222,16 +225,18 @@ class PublicIntelligence:
         except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError):
             return None
 
-    def analyze(self, content):
+    def _analyze(self, content):
         urls = list(dict.fromkeys(URL_RE.findall(content)))
         checks = urls[:3]
         plain = URL_RE.sub("", content).strip()
         status = "pasted_text" if len(plain) >= 4 else "link_only"
         analyzed_text = content
         fetch_notice = None
+        public_source = None
         if status == "link_only" and checks and urlsplit(checks[0]).hostname in THREADS_HOSTS:
             metadata = threads_description(checks[0], self.client)
             if metadata:
+                public_source = {"platform": "threads", "permalink": metadata["url"]}
                 analyzed_text = metadata["text"]
                 status = "public_threads_metadata"
                 extra = URL_RE.findall(analyzed_text)
@@ -240,7 +245,7 @@ class PublicIntelligence:
                 fetch_notice = "未能取得 Threads 原文，請貼上貼文文字；目前只查詢連結標籤。"
         with ThreadPoolExecutor(max_workers=4) as executor:
             fact_future = executor.submit(self.fact_checker.check, analyzed_text)
-            links = list(executor.map(self.checker.lookup, checks))
+            links = list(executor.map(self._link_lookup, checks))
             fact = fact_future.result()
         addresses = []
         all_addresses = extract_addresses(analyzed_text)
@@ -262,7 +267,7 @@ class PublicIntelligence:
                 )
             else:
                 queried += 1
-                lookup = self.addresses.lookup(descriptor["address"])
+                lookup = self._wallet_lookup(descriptor)
                 result = {**{k: v for k, v in lookup.items() if k != "raw"}, **descriptor}
             addresses.append(result)
         signals, mode = [], "rules_fallback"
@@ -275,7 +280,7 @@ class PublicIntelligence:
                 '{"summary":"100字內風險說明，不重複列出原文中的外部網址", "signals":[{"name":"訊號", "quote":"逐字原文片段"}]}。'
                 "name 只可用 " + ",".join(SIGNALS) + "。沒有訊號時回空陣列。"
             )
-            data = self.model_json(prompt, [{"role": "user", "content": analyzed_text[:8000]}])
+            data = self._text_analysis(prompt, analyzed_text)
             if (
                 data
                 and isinstance(data.get("summary"), str)
@@ -288,7 +293,8 @@ class PublicIntelligence:
                         continue
                     name, quote = item.get("name"), item.get("quote")
                     if (
-                        name in SIGNALS
+                        isinstance(name, str)
+                        and name in SIGNALS
                         and isinstance(quote, str)
                         and 2 <= len(quote) <= 500
                         and quote in analyzed_text
@@ -341,6 +347,7 @@ class PublicIntelligence:
             "model": self.agent.model if mode == "llm" else "規則式備援",
             "content_status": status,
             "analyzed_text": analyzed_text[:8000],
+            "public_source": public_source,
             "data_gaps": gaps,
             "notice": "這是風險初篩，不是犯罪認定；未命中黑名單不代表安全。未分析圖片或私人留言。",
         }

@@ -9,6 +9,7 @@ DynamicUser=yes
 SupplementaryGroups=chainguard-handoffs
 ReadWritePaths=/var/lib/chainguard-handoffs
 Environment=HANDOFF_DB_PATH=/var/lib/chainguard-handoffs/cases.sqlite3
+Environment=ANALYSIS_DB_PATH=/var/lib/chainguard-handoffs/intelligence.sqlite3
 WorkingDirectory=/code/demo
 EnvironmentFile=/etc/chainguard-public.env
 Environment=PYTHONDONTWRITEBYTECODE=1

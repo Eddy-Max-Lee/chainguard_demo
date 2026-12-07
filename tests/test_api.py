@@ -116,3 +116,87 @@ def test_host_and_request_size_limits(tmp_path):
     with client(tmp_path) as c:
         assert c.get("/api/health", headers={"Host": "evil.example"}).status_code == 400
         assert c.post("/api/audit/verify", content="x" * 512001).status_code == 413
+
+
+def test_local_intelligence_registry_filters_and_stays_private(tmp_path):
+    class Registry:
+        def stats(self):
+            return {
+                "counts": {"post": 1, "account": 1, "wallet": 1, "url": 1},
+                "records": 4,
+                "cache_hits": 2,
+            }
+
+        def list_records(self, kind=None, query="", limit=50):
+            rows = [
+                {
+                    "kind": "post",
+                    "value": "虛構示範原文",
+                    "status": "high",
+                    "last_checked": 1,
+                    "hit_count": 2,
+                },
+                {
+                    "kind": "wallet",
+                    "value": "0x" + "a" * 40,
+                    "status": "ok",
+                    "last_checked": 1,
+                    "hit_count": 1,
+                },
+            ]
+            return [r for r in rows if (not kind or r["kind"] == kind) and query in r["value"]][
+                :limit
+            ]
+
+    app = create_app(tmp_path, intelligence_store=Registry())
+    with TestClient(app) as c:
+        r = c.get("/api/intelligence/records", params={"kind": "wallet", "query": "0x"})
+        assert r.status_code == 200
+        assert len(r.json()["records"]) == 1
+        assert r.json()["stats"]["cache_hits"] == 2
+        assert c.get("/api/intelligence/records", params={"kind": "invalid"}).status_code == 422
+        assert c.get("/api/intelligence/records", params={"limit": 1000}).status_code == 422
+    with TestClient(app, client=("203.0.113.6", 1234)) as external:
+        assert external.get("/api/intelligence/records").status_code == 403
+
+
+def test_local_network_graph_exposes_shared_evidence_only_locally(tmp_path):
+    from sentinel.intelligence_store import IntelligenceStore
+
+    store = IntelligenceStore(tmp_path / "graph.sqlite3")
+    wallet = "0x" + "a" * 40
+    for name in ["alpha", "beta"]:
+        source = {
+            "platform": "threads",
+            "username": name,
+            "post_id": name + "1",
+            "permalink": "https://www.threads.com/@" + name + "/post/ABC" + name,
+        }
+        store.observe(
+            "post",
+            "post-" + name,
+            "post-" + name,
+            source,
+            "high",
+            detail={"content": "虛構查核原文"},
+        )
+        store.observe("account", "@" + name, "post-" + name, source)
+        store.observe("wallet", wallet, "post-" + name, source, "ok")
+    store.put(
+        "wallet",
+        wallet,
+        {"address": wallet, "status": "ok", "flags": ["phishing_activities"]},
+        900,
+        scope="goplus:56:evm",
+    )
+    app = create_app(tmp_path / "app", intelligence_store=store)
+    with TestClient(app) as c:
+        r = c.get("/api/intelligence/graph")
+        assert r.status_code == 200
+        graph = r.json()
+        assert graph["stats"]["accounts"] == 2
+        assert any(cluster["account_count"] == 2 for cluster in graph["clusters"])
+        assert all(edge["evidence"] for edge in graph["edges"])
+        assert c.get("/api/intelligence/graph", params={"limit": 1000}).status_code == 422
+    with TestClient(app, client=("203.0.113.6", 1234)) as external:
+        assert external.get("/api/intelligence/graph").status_code == 403

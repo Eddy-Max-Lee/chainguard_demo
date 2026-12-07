@@ -423,3 +423,24 @@ def test_can_i_sue_is_routed_to_legal_guidance_without_jurisdiction_assumption()
     assert result["mode"] == "grounded_information"
     assert "能否提告" in result["reply"]
     assert "國家或地區" in result["reply"]
+
+
+def test_cached_analysis_works_without_spending_or_requiring_daily_ai_budget():
+    intelligence = FakeIntelligence()
+    intelligence.get_cached_analysis = lambda content: {
+        **intelligence.analyze(content),
+        "cache": {"hit": True, "matched_by": "post", "checked_at": "2026-12-06T00:00:00Z"},
+    }
+    app = create_public_app(
+        {"PUBLIC_COOKIE_PATH": "/", "PUBLIC_DAILY_AI_LIMIT": "0"}, intelligence=intelligence
+    )
+    headers = {"Origin": "https://panoviz.xyz", "X-ChainGuard-Request": "1"}
+    with TestClient(app, base_url="https://panoviz.xyz", headers=headers) as c:
+        c.post("/api/session")
+        r = c.post("/api/analyze", json={"content": "已查核的同一篇貼文"})
+        assert r.status_code == 200
+        assert r.json()["cache"]["hit"]
+        assert c.get("/api/intelligence/records").status_code == 404
+        assert c.get("/api/intelligence/graph").status_code == 404
+        next(iter(app.state.sessions.values())).busy = True
+        assert c.post("/api/analyze", json={"content": "已查核的同一篇貼文"}).status_code == 409

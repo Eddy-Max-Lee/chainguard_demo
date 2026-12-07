@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .config import settings
+from .config import ROOT, settings
 from .handoffs import HandoffStore
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
 
@@ -52,6 +52,11 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     if config is None:
         # systemd reads EnvironmentFile as root. The unprivileged service never reads .env itself.
         config = dict(os.environ) if os.environ.get("AGICTO_API_KEY") else settings()
+    config = {
+        **config,
+        "ANALYSIS_DB_PATH": config.get("ANALYSIS_DB_PATH")
+        or str(ROOT / ".data" / "intelligence.sqlite3"),
+    }
     intelligence = intelligence or PublicIntelligence(config)
     handoffs = handoffs or HandoffStore(config.get("HANDOFF_DB_PATH") or ".data/handoffs.sqlite3")
 
@@ -63,6 +68,9 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 with lock:
                     prune()
                 await asyncio.to_thread(handoffs.prune)
+                registry = getattr(intelligence, "store", None)
+                if registry is not None:
+                    await asyncio.to_thread(registry.prune)
 
         task = asyncio.create_task(cleanup())
         try:
@@ -86,8 +94,8 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     lock = threading.Lock()
     capacity = threading.BoundedSemaphore(3)
     quota = {"day": int(time.time() // 86400), "calls": 0}
-    daily_limit = int(config.get("PUBLIC_DAILY_AI_LIMIT", "200"))
-    cookie_path = config.get("PUBLIC_COOKIE_PATH", "/chainguard/")
+    daily_limit = int(config.get("PUBLIC_DAILY_AI_LIMIT") or "200")
+    cookie_path = config.get("PUBLIC_COOKIE_PATH") or "/chainguard/"
     app.state.intelligence = intelligence
     app.state.sessions = sessions
 
@@ -181,7 +189,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
         return {
             "status": "ok",
             "ai_configured": intelligence.configured,
-            "privacy": "私人會話一小時後失效；公開 Threads 查核案件保留七天，不含私人聊天",
+            "privacy": "私人聊天一小時後失效；查核原文、情報與公開案件保留七天供重複比對，不含私人聊天",
         }
 
     @app.post("/api/session")
@@ -260,6 +268,16 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
 
     @app.post("/api/analyze")
     def analyze(request: Request, body: AnalyzeInput):
+        with lock:
+            item = current(request)
+            if item.busy:
+                raise HTTPException(409, "上一則請求仍在處理中")
+            lookup = getattr(intelligence, "get_cached_analysis", None)
+            cached = lookup(body.content) if lookup else None
+            if cached is not None:
+                rate(request, 40)
+                item.analysis, item.messages, item.case_id = cached, [], None
+                return cached
         item = begin(request)
         try:
             result = intelligence.analyze(body.content)

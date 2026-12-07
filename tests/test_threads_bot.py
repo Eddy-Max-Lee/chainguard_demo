@@ -46,7 +46,7 @@ class FakeAnalysis:
     def __init__(self):
         self.calls = []
 
-    def analyze(self, text):
+    def analyze(self, text, **kwargs):
         self.calls.append(text)
         return {
             "level": "high",

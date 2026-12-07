@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from .config import settings
+from .config import ROOT, settings
 from .handoffs import HandoffStore
 from .public_intelligence import PublicIntelligence
 from .threads_conversation import (
@@ -351,10 +351,12 @@ class Bot:
             "content_status": "original_unavailable",
             "data_gaps": ["尚未取得原貼文內容。"],
         }
-        text, has_images = "", False
+        text, has_images, original = "", False, {}
         if job["parent"]:
             try:
-                original = self.graph.get(job["parent"], fields="id,text,media_type")
+                original = self.graph.get(
+                    job["parent"], fields="id,text,media_type,username,permalink"
+                )
                 value = original.get("text")
                 text = value.strip() if isinstance(value, str) else ""
                 has_images = original.get("media_type") in {
@@ -369,7 +371,13 @@ class Bot:
             # or cannot be read. Keep it within the provider's per-request limits.
             addition = "公開追問補充：\n" + additional[:2000] + "\n原貼文：\n" if additional else ""
             content = addition + text[: 8000 - len(addition)]
-            result = self.intelligence.analyze(content)
+            source = {
+                "platform": "threads",
+                "post_id": original.get("id", job.get("parent")),
+                "username": original.get("username"),
+                "permalink": original.get("permalink"),
+            }
+            result = self.intelligence.analyze(content, source=source)
             result.setdefault("analyzed_text", content)
             if len(text) < 4:
                 result["original_unavailable"] = True
@@ -455,6 +463,9 @@ def main():
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     config = dict(os.environ) if os.environ.get("THREADS_ACCESS_TOKEN") else settings()
+    config["ANALYSIS_DB_PATH"] = config.get("ANALYSIS_DB_PATH") or str(
+        ROOT / ".data" / "intelligence.sqlite3"
+    )
     username = config.get("THREADS_BOT_USERNAME", "chainguard_demo").lstrip("@")
     graph = GraphClient(config.get("THREADS_ACCESS_TOKEN", ""))
     try:

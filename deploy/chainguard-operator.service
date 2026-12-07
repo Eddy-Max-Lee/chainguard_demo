@@ -1,0 +1,34 @@
+[Unit]
+Description=ChainGuard loopback-only operator sandbox and intelligence graph
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Existing sandbox data/signing key and .env are root-owned; public services remain DynamicUser.
+User=root
+SupplementaryGroups=chainguard-handoffs
+WorkingDirectory=/code/demo
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ANALYSIS_DB_PATH=/var/lib/chainguard-handoffs/intelligence.sqlite3
+ExecStart=/code/demo/.venv/bin/python -m uvicorn sentinel.main:app --host 127.0.0.1 --port 8765 --no-access-log --no-proxy-headers
+Restart=on-failure
+RestartSec=5
+UMask=0007
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/code/demo/.data /var/lib/chainguard-handoffs
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=/code/demo/.git /code/demo/.tools /code/demo/.codex /code/demo/.agents
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

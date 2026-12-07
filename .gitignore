@@ -54,3 +54,6 @@ deploy/backups/
 *.log
 *.bak
 .git-credentials
+
+# Local UX handoff archive
+/ChainGuard-交付-20261207.zip

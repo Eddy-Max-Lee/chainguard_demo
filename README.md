@@ -38,6 +38,32 @@ ChainGuard 是金融與 Web3 詐騙風險初篩 MVP。使用者在 Threads 標�
 
 > 這是風險初篩與支持工具，不是犯罪認定或安全保證。圖片辨識、LINE 整合、真實資金轉移及跨鏈完整追蹤尚未實作。
 
+## 查核知識庫與 Level 4 關聯調查
+
+本次改版依 [UX 交付說明](aidlc/spaces/default/intents/261206-chainguard-mvp/ux-registry-20261207/HANDOFF.md) 實作四段詐騙手法提示、緊急行動、未付款／已付款分流、可閱讀的 UTF-8 BOM TXT 報告、就近錯誤與清除確認。原有地址辨識、事實查核、Threads 接續與私人聊天保留。
+
+**後台位置：** 本機 `http://127.0.0.1:8765` →「查核紀錄」／「關聯調查」。伺服器使用者可透過 VS Code／SSH 轉發 8765。管理介面、紀錄與圖譜 API 不由公開網站提供。
+
+| 能力 | 實作方式 |
+| --- | --- |
+| 查核紀錄 | 貼文原文與摘要、帳號、錢包、外聯網址，保留來源、真正查核時間與命中次數；保存七天，私人聊天不入庫 |
+| 節省 API | 完全相同的內容與設定可重用有效完整結果；不同貼文仍分析新內容，成功的地址／網址／公開文字模型情報可分項重用 |
+| 單一線索查詢 | 已知錢包、網址或帳號單獨輸入時，直接回應有效歷史情報；帳號僅顯示曾被觀測的中性紀錄 |
+| 時效 | 未命中標籤的地址／網址快取 15 分鐘，命中風險標籤 24 小時，文字模型結果 1 小時；完整結果不超過其分項有效期限 |
+| Level 4 | 不同來源作者共用錢包、精確網域、網址或具體頻道時形成關聯；點選節點可查看原貼文、供應商、標籤、範圍與歷史查詢時間 |
+| 具體導流入口 | Telegram 頻道不同訊息可歸到同頻道；不同頻道、不同邀請碼不混同。一般平台主網域不視為同一詐騙網絡 |
+
+帳號關係目前以有可回溯作者資料的 Threads 來源為主；僅在文章中提到某個帳號不代表該帳號是作者，也不推定錢包所有權或跨平台同人。共用線索不等於犯罪認定；紅色僅表示歷史供應商風險標籤，資料截斷與缺口會標示。
+
+<details>
+<summary>查看關聯圖譜畫面（合成驗收資料，非真實帳號或供應商回應）</summary>
+
+![關聯調查：合成驗收資料，非真實帳號或供應商回應](aidlc/spaces/default/intents/261206-chainguard-mvp/ux-registry-20261207/screenshots/network-desktop.png)
+
+</details>
+
+**[逐項驗收報告](aidlc/spaces/default/intents/261206-chainguard-mvp/ux-registry-20261207/acceptance.md)** · [手機圖譜清單](aidlc/spaces/default/intents/261206-chainguard-mvp/ux-registry-20261207/screenshots/network-mobile.png) · [新版手機查核畫面](aidlc/spaces/default/intents/261206-chainguard-mvp/ux-registry-20261207/screenshots/public-mobile.png)
+
 ## Demo 畫面
 
 [![ChainGuard 公開網站：文字查核、風險摘要與私人支持](docs/assets/product-web.png)](https://panoviz.xyz/chainguard/)
@@ -232,12 +258,16 @@ sudo groupadd --system chainguard-handoffs
 sudo install -d -o root -g chainguard-handoffs -m 2770 /var/lib/chainguard-handoffs
 sudo install -m 0644 deploy/chainguard-public.service /etc/systemd/system/
 sudo install -m 0644 deploy/chainguard-threads.service /etc/systemd/system/
+# 選用：既有 root-owned Sandbox 的本機管理服務。
+sudo install -m 0644 deploy/chainguard-operator.service /etc/systemd/system/
 # 由管理者另外建立上列兩個服務環境檔，權限 0600。
 sudo systemctl daemon-reload
 sudo systemctl enable --now chainguard-public chainguard-threads
 ```
 
-範例 unit 的工作目錄是 `/code/demo`，部署到其他路徑時須更新 `WorkingDirectory`、`ExecStart` 與 `InaccessiblePaths`。nginx 設定見 [locations](deploy/chainguard-locations.conf) 與 [limits](deploy/chainguard-limits.conf)。
+`chainguard-operator.service` 讓既有本機 Sandbox 與圖譜在 8765 穩定運行；使用現有 root-owned `.env`／稽核資料，綁定 loopback、移除 capabilities、限制可寫目錄，且不信任 proxy headers。需要時先建立 `.data`（0700），再執行 `sudo systemctl enable --now chainguard-operator`。公開服務仍是獨立 DynamicUser。
+
+三個服務以 `ANALYSIS_DB_PATH` 共用 `/var/lib/chainguard-handoffs/intelligence.sqlite3`，不要刪除此檔當成一般快取；正常開發未指定路徑時，入口預設共用 `.data/intelligence.sqlite3`。範例 unit 的工作目錄是 `/code/demo`，部署到其他路徑時須更新 `WorkingDirectory`、`ExecStart` 與 `InaccessiblePaths`。nginx 設定見 [locations](deploy/chainguard-locations.conf) 與 [limits](deploy/chainguard-limits.conf)。
 
 ## API 憑證與環境設定
 
@@ -251,7 +281,7 @@ sudo systemctl enable --now chainguard-public chainguard-threads
 | Agicto／相容模型服務 | `AGICTO_API_KEY`、`AGICTO_BASE_URL`、`AGICTO_CHAT_MODEL`、`AGICTO_REASONING_EFFORT` | 自有服務供應商控制台；Base URL 與模型名稱須自行設定 |
 | 替代模型設定 | `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 未提供 Agicto 設定時使用；相容 OpenAI Chat Completions |
 | BNB RPC | `BNB_RPC_URL` | 自選 BNB Chain RPC，僅讀取鏈 ID、區塊、餘額與交易數 |
-| 執行與額度 | `HANDOFF_DB_PATH`、`THREADS_DAILY_REPLY_LIMIT`、`PUBLIC_DAILY_AI_LIMIT`、`PUBLIC_COOKIE_PATH`、`DEMO_ALLOWED_HOSTS` | 依部署配置；不是使用者登入或角色權限 |
+| 執行與額度 | `ANALYSIS_DB_PATH`、`HANDOFF_DB_PATH`、`THREADS_DAILY_REPLY_LIMIT`、`PUBLIC_DAILY_AI_LIMIT`、`PUBLIC_COOKIE_PATH`、`DEMO_ALLOWED_HOSTS` | 依部署配置；不是使用者登入或角色權限 |
 
 取得必要權限後若新增 scope，必須重新授權取得含該 scope 的 Token。Token 更新須同步至對應服務環境檔並重新啟動；保留 worker 狀態庫，避免遺失去重紀錄。不要把真實憑證放入 Issue、截圖或測試資料。
 
@@ -259,6 +289,7 @@ sudo systemctl enable --now chainguard-public chainguard-threads
 
 | 資料 | 儲存與範圍 |
 | --- | --- |
+| 查核輸入與結果 | 獨立查核知識庫七天；經同意的查核原文、情報與來源供重複比對，後台僅本機存取 |
 | 公開 Threads 查核與對話快照 | 獨立 SQLite，七天有效；僅存識別碼雜湊，持有公開連結者可載入 |
 | 網站私人會話 | 記憶體隔離，一小時後失效，每分鐘清理；重啟會清除，可自行下載／清除 |
 | Worker 去重紀錄 | 私有 SQLite，保存提及、作者、提問、發布狀態與案件識別碼；重啟保留 |
@@ -281,7 +312,10 @@ uv run python -m scripts.verify_demo_receipt
 cd frontend
 npm run build
 # 公開 HTTPS E2E：會使用真實 Agicto／GoPlus 與少量展示額度。
-npx playwright test --config playwright.public.config.js
+npx playwright test --config playwright.public.config.js public.spec.js
+# UX 交付驗收：Chromium 與 WebKit，含 1280／375px。
+npx playwright install chromium webkit
+npx playwright test --config playwright.ux.config.js
 ```
 
 B2B UI 測試另使用 `npm run test:e2e`，需先啟動 8765 服務，且會新增展示案件。較早期驗證紀錄是當時狀態的快照；以本頁連結的多輪對話驗證紀錄及對應 commit 為準。

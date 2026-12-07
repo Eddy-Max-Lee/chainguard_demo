@@ -1,21 +1,23 @@
 import copy
 import uuid
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import ROOT, settings
+from .intelligence_store import IntelligenceStore
 from .models import CareMessage, DemoRequest, ReviewRequest, Withdrawal
 from .providers import BNBChain, CareAgent, GoPlus, now
 from .risk import assess, next_question
 from .store import Store
 
 
-def create_app(data_dir: Path | None = None):
+def create_app(data_dir: Path | None = None, intelligence_store=None):
     config = settings()
     store = Store(data_dir or ROOT / ".data")
     goplus = GoPlus(config.get("GO_PLUS_LAB_API_KEY", ""), config.get("GO_PLUS_LAB_APP_SECRET", ""))
@@ -24,6 +26,10 @@ def create_app(data_dir: Path | None = None):
     app = FastAPI(title="ChainGuard Sentinel Sandbox", version="0.1.0")
     app.state.store, app.state.agent = store, agent
     app.state.goplus, app.state.chain = goplus, chain
+    registry = intelligence_store or IntelligenceStore(
+        config.get("ANALYSIS_DB_PATH") or (data_dir or ROOT / ".data") / "intelligence.sqlite3"
+    )
+    app.state.intelligence_store = registry
     hosts = ["localhost", "127.0.0.1", "[::1]", "testserver"]
     hosts += [h.strip() for h in (config.get("DEMO_ALLOWED_HOSTS") or "").split(",") if h.strip()]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
@@ -75,6 +81,37 @@ def create_app(data_dir: Path | None = None):
         with store.connect() as conn:
             ids = [r[0] for r in conn.execute("SELECT id FROM cases ORDER BY rowid DESC LIMIT 100")]
             return [store.load(conn, case_id)["case"] for case_id in ids]
+
+    @app.get("/api/intelligence/records")
+    def intelligence_records(
+        request: Request,
+        kind: Literal["post", "account", "wallet", "url"] | None = None,
+        query: str = Query(default="", max_length=200),
+        limit: int = Query(default=50, ge=1, le=100),
+    ):
+        # This registry belongs to the local operator UI, never the public site.
+        if not request.client or request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+            raise HTTPException(403, "查核紀錄僅供本機後台存取")
+        return {
+            "records": registry.list_records(kind=kind, query=query.strip(), limit=limit),
+            "stats": registry.stats(),
+        }
+
+    @app.get("/api/intelligence/graph")
+    def intelligence_graph(
+        request: Request,
+        query: str = Query(default="", max_length=200),
+        shared_only: bool = False,
+        risk_only: bool = False,
+        limit: int = Query(default=100, ge=1, le=200),
+    ):
+        if not request.client or request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+            raise HTTPException(403, "關聯圖譜僅供本機後台存取")
+        from .intelligence_graph import build_graph
+
+        return build_graph(
+            registry, query=query.strip(), shared_only=shared_only, risk_only=risk_only, limit=limit
+        )
 
     def create(w, mode, scenario=None):
         case_id = str(uuid.uuid4())
