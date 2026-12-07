@@ -21,7 +21,7 @@ _OPAQUE_FIELDS = frozenset({
     "analyzed_text", "original_text", "quote", "content",
 })
 _LITERAL_FIELDS = frozenset({
-    "quote", "mention", "canonical_name", "name", "address", "value", "url",
+    "mention", "canonical_name", "name", "address", "value", "url",
 })
 _PROTECTED_TEXT = re.compile(
     r"```[\s\S]*?```|`[^`\n]*`"

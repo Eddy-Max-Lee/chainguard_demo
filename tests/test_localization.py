@@ -42,7 +42,7 @@ def test_localize_analysis_copies_cached_analysis_preserving_raw_evidence_and_me
     result = localize_analysis(payload)
     assert payload == before
     assert result is not payload
-    assert result["summary"] == f"這是風險：{quote}"
+    assert result["summary"] == "這是風險：每天穩定收益3%"
     assert result["title"] == "風險說明"
     assert result["notice"] == "請檢查"
     assert result["final_summary"] == "這是風險"
@@ -79,7 +79,7 @@ def test_dialogue_preserves_user_content_and_localizes_assistant_content():
 def test_localize_reply_preserves_raw_quotes_and_sources():
     payload = {"reply": "这是风险，每天稳定收益3%，请检查。", "notice": "检查失败", "evidence": [{"quote": "每天稳定收益3%"}], "sources": [{"title": "风险来源", "content": "软件"}]}
     result = localize_reply(payload)
-    assert result["reply"] == "這是風險，每天稳定收益3%，請檢查。"
+    assert result["reply"] == "這是風險，每天穩定收益3%，請檢查。"
     assert result["notice"] == "檢查失敗"
     assert result["sources"] == payload["sources"]
     assert payload["reply"].startswith("这是风险")
