@@ -80,7 +80,7 @@ test("公開網站：真實查核、情緒支持、法律資訊、會話隔離�
   expect(cookie.sameSite).toBe("Strict");
   expect(cookie.path).toBe("/chainguard/");
   await page
-    .getByRole("button", { name: "情緒支持", exact: true })
+    .getByRole("button", { name: "想說說話", exact: true })
     .click();
   await page
     .locator("#chat-input")

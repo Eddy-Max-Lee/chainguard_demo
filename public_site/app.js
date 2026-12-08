@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const base = new URL("./api/", window.location.href);
-let activeMode = "general",
+let activeMode = "emotional",
   busy = false,
   analysis = null,
   transcript = [];
@@ -166,9 +166,14 @@ const SCAM_STAGES = [
         "愛你",
         "想你",
         "喜歡你",
+        "喜歡我",
+        "交往",
+        "在一起",
         "早安",
         "晚安",
         "報備",
+        "自拍",
+        "生活照",
         "視訊",
         "見面",
         "結婚",
@@ -187,7 +192,8 @@ const SCAM_STAGES = [
         "感情詐騙常和投資詐騙接在一起。愛情和投資一扯在一起，就是該停下來的時候。",
       signs: [
         "在交友軟體、社群或「傳錯訊息」認識",
-        "很快就叫你寶貝、說想跟你結婚",
+        "很快就叫你寶貝、說很喜歡你、想跟你交往或結婚",
+        "很積極主動報備行程、常傳自拍或生活照，讓你覺得很熟",
         "說自己在國外工作，一直有理由不能視訊或見面",
         "聊著聊著，提到有內線、想帶你一起投資",
         "照片或視訊也可能經過偽造，無法單靠畫面確認身分",
@@ -797,6 +803,58 @@ $("check-form").addEventListener("submit", (e) => {
       $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
+// 每個模式各有自己的開場白、提示詞和輸入框提示
+const MODE_COPY = {
+  emotional: {
+    welcome: "嗨，我在這裡。發生什麼事都可以慢慢說，不用整理好，也不怕說錯。",
+    placeholder: "想說什麼都可以…",
+    suggestions: [
+      ["我好像被騙了，很自責", "我好像被騙了，現在很自責，覺得自己很笨。"],
+      ["不敢跟家人說", "我被騙了，不敢跟家人說，怕被罵。"],
+      ["睡不著，一直在想", "我這幾天都睡不著，一直在想被騙的事。"],
+    ],
+  },
+  general: {
+    welcome: "跟我說說現在的狀況，我們一起想下一步要做什麼。",
+    placeholder: "例如：我已經轉帳了，現在要先做什麼？",
+    suggestions: [
+      ["已經轉帳，先做什麼？", "我已經轉帳給對方了，現在最先要做什麼？"],
+      ["對方還在傳訊息，要回嗎？", "對方還一直傳訊息給我，我要回嗎？還是直接封鎖？"],
+      ["怎麼跟家人開口？", "我想跟家人說我被騙了，該怎麼開口？"],
+    ],
+  },
+  legal: {
+    welcome: "報案流程、要準備的證據、銀行能不能先止付，都可以問。我會照你選的地區回答；我不是律師，重要的事請再跟警察或律師確認。",
+    placeholder: "例如：去報案要帶哪些東西？",
+    suggestions: [
+      ["報案要帶什麼？", "我要去報案，需要準備哪些資料和證據？"],
+      ["銀行能先止付嗎？", "我剛匯款到詐騙帳戶，可以請銀行先止付或圈存嗎？"],
+      ["錢有機會拿回來嗎？", "被騙的錢有機會拿回來嗎？要走什麼程序？"],
+    ],
+  },
+};
+function applyMode(mode) {
+  const copy = MODE_COPY[mode];
+  if (!copy) return;
+  const box = $("chat-suggestions");
+  box.replaceChildren(
+    ...copy.suggestions.map(([label, text]) => {
+      const b = node("button", label);
+      b.type = "button";
+      b.dataset.suggestion = text;
+      return b;
+    }),
+  );
+  box.classList.remove("is-switching");
+  void box.offsetWidth;
+  box.classList.add("is-switching");
+  // 還沒開始對話時，才換開場白
+  const msgs = $("messages").querySelectorAll(".message");
+  const welcome = $("messages").querySelector(".welcome-text");
+  if (msgs.length === 1 && welcome) welcome.textContent = copy.welcome;
+  // 從查核連結接續時，保留「接著問這次查核」的提示
+  if ($("continuation-note").hidden) $("chat-input").placeholder = copy.placeholder;
+}
 document.querySelectorAll("[data-mode]").forEach((button) =>
   button.addEventListener("click", () => {
     activeMode = button.dataset.mode;
@@ -804,14 +862,15 @@ document.querySelectorAll("[data-mode]").forEach((button) =>
       b.classList.toggle("active", b === button);
       b.setAttribute("aria-pressed", String(b === button));
     });
+    applyMode(activeMode);
   }),
 );
-document.querySelectorAll("[data-suggestion]").forEach((button) =>
-  button.addEventListener("click", () => {
-    $("chat-input").value = button.dataset.suggestion;
-    $("chat-input").focus();
-  }),
-);
+$("chat-suggestions").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-suggestion]");
+  if (!button) return;
+  $("chat-input").value = button.dataset.suggestion;
+  $("chat-input").focus();
+});
 $("chat-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const content = $("chat-input").value.trim();

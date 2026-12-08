@@ -1107,9 +1107,9 @@ select:hover {
 /* ── 報告 ── */
 .report-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px 20px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 14px;
   margin-top: 24px;
   padding: 22px 24px;
   border-radius: var(--radius);
@@ -1117,12 +1117,31 @@ select:hover {
 }
 .report-text p {
   margin-top: 4px;
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.7;
   color: var(--ink-2);
 }
+.report-list {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--ink);
+}
+.report-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.report-list .i {
+  margin-top: 3px;
+  color: var(--brand);
+}
 .report-button {
-  min-height: 48px;
+  min-height: 52px;
+  padding: 0 28px;
   font-size: 16px;
 }
 .report-meta {
@@ -1599,6 +1618,66 @@ select:hover {
   border-radius: 28px;
   background: var(--olive-block);
 }
+/* 心靈樹洞 */
+.tree-art {
+  display: block;
+  width: 210px;
+  height: auto;
+  margin: -12px 0 6px -16px;
+}
+@media (max-width: 700px) {
+  .tree-art {
+    width: 170px;
+  }
+}
+.support-intro > .tree-lead {
+  margin-top: 12px;
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--brand-hover);
+}
+.support-intro > .tree-lead + p {
+  margin-top: 4px;
+}
+.tree-promises {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.tree-promises li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tree-promises .i {
+  color: var(--brand);
+}
+.support-intro > .crisis-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.crisis-line .i {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
+}
+.crisis-line a {
+  font-weight: 700;
+}
+.message.assistant > p {
+  background: #f3f6ec;
+}
 .support-intro > p {
   margin-top: 10px;
   font-size: 16px;
@@ -1627,8 +1706,81 @@ select:hover {
   min-height: 44px;
   padding: 0 10px;
 }
+.field-hint {
+  margin: -2px 0 8px;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+/* 樹洞下方：地區與這次的紀錄，橫跨兩欄 */
+.support-tools {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 16px 40px;
+  align-items: start;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.tools-head {
+  grid-column: 1 / -1;
+}
+.tools-head h3 {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tools-head p {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.support-tools > .small-note {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+.support-tools .record-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 20px;
+  align-items: center;
+  margin-top: 0;
+}
+.support-tools .record-box > strong,
+.support-tools .record-box > p {
+  grid-column: 1;
+}
+.support-tools .record-box > .support-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin-top: 0;
+}
+.support-tools .record-box > .clear-row {
+  grid-column: 1 / -1;
+}
+.region-block .field-label {
+  margin-top: 0;
+}
+.record-box {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.record-box strong {
+  font-size: 16px;
+}
+.record-box p {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
 .support-actions {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 .clear-row {
   margin-top: 8px;
@@ -1732,6 +1884,26 @@ select:hover {
 }
 .message-sources a {
   font-weight: 600;
+}
+.chat-suggestions.is-switching button {
+  animation: suggestion-in 0.25s ease-out both;
+}
+.chat-suggestions.is-switching button:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.chat-suggestions.is-switching button:nth-child(3) {
+  animation-delay: 0.08s;
+}
+@keyframes suggestion-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-suggestions.is-switching button {
+    animation: none;
+  }
 }
 .chat-suggestions {
   display: flex;
@@ -1914,6 +2086,15 @@ select:hover {
   }
   .support-grid {
     gap: 28px;
+  }
+  .support-tools,
+  .support-tools .record-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .support-tools .record-box > .support-actions {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 8px;
   }
   .resource-grid {
     grid-template-columns: minmax(0, 1fr);
