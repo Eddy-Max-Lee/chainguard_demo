@@ -31,7 +31,7 @@ function showError(action, text) {
   } else if (action === "chat") {
     $("chat-status").textContent = text;
     $("chat-status").classList.add("is-error");
-  } else if (["lookup", "flag", "appeal", "appeal-status"].includes(action)) {
+  } else if (["lookup", "tx", "flag", "appeal", "appeal-status"].includes(action)) {
     const target = $(action + "-error");
     target.textContent = text;
     target.hidden = false;
@@ -44,6 +44,7 @@ function clearErrors() {
   for (const id of [
     "ocr-error",
     "lookup-error",
+    "tx-error",
     "flag-error",
     "appeal-error",
     "appeal-status-error",
@@ -60,6 +61,7 @@ function setBusy(value, action) {
     "image-ocr-button",
     "image-remove",
     "lookup-button",
+    "tx-button",
     "flag-button",
     "appeal-button",
     "appeal-status-button",
@@ -67,6 +69,8 @@ function setBusy(value, action) {
     $(id).disabled = value;
   $("lookup-button").textContent =
     value && action === "lookup" ? "查詢中…" : "查詢";
+  $("tx-button").textContent =
+    value && action === "tx" ? "查證中…" : "查證交易";
   $("check-button").disabled = value;
   $("send").disabled = value;
   $("clear").disabled = value;
@@ -80,7 +84,7 @@ function setBusy(value, action) {
       : "訊息會傳送至 AI 服務。";
   document.body.classList.toggle("is-busy", value);
 }
-async function api(path, body, method) {
+async function api(path, body, method, timeoutMs = 110000) {
   const options = {
     method: method || (body === undefined ? "GET" : "POST"),
     headers: { "X-ChainGuard-Request": "1" },
@@ -92,7 +96,7 @@ async function api(path, body, method) {
   }
   const controller = new AbortController();
   options.signal = controller.signal;
-  const timeout = setTimeout(() => controller.abort(), 110000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(
       new URL(path.replace(/^\//, ""), base),
@@ -1264,6 +1268,72 @@ $("lookup-form").addEventListener("submit", (e) => {
 $("lookup-to-check").addEventListener("click", () =>
   setTimeout(() => $("post").focus(), 300),
 );
+function renderTransaction(data) {
+  const status = {
+    success: "鏈上執行成功",
+    failed: "鏈上執行失敗",
+    unavailable: "收據尚未取得，不能判定成功",
+  }[data.execution_status] || "收據狀態暫無資料";
+  const kind = {
+    native_transfer: "原生 BNB 轉帳",
+    contract_interaction: "合約互動（代幣數量未解析）",
+    contract_creation: "建立合約（代幣數量未解析）",
+  }[data.interaction_kind] || "交易類型暫無資料";
+  const values = [
+    ["來源", data.chain === "BNB Chain" ? "BNB Chain" : "暫無資料"],
+    ["交易編號", data.txid],
+    ["轉出地址", data.from_address || "暫無資料"],
+    ["接收地址", data.to_address || "暫無資料"],
+    ["原生 BNB 金額", `${data.native_value_bnb} BNB`],
+    ["交易類型", kind],
+    ["區塊號碼", data.block_number == null ? "暫無資料" : String(data.block_number)],
+    ["交易時間", data.block_time ? sourceDate(data.block_time) : "暫無資料"],
+    ["收據狀態", status],
+    ["查詢時間", data.checked_at ? sourceDate(data.checked_at) : "暫無資料"],
+  ];
+  const details = node("dl");
+  for (const [label, value] of values) {
+    details.append(node("dt", label), node("dd", value));
+  }
+  const evidence = node("p", data.evidence_notice || "鏈上交易狀態不代表收款者安全、詐騙認定或資金可追回。");
+  const valueNotice = node("p", data.value_notice || "金額僅為原生 BNB；代幣轉帳未解析。");
+  const children = [details, valueNotice, evidence];
+  if (/^0x[0-9a-f]{64}$/.test(data.txid) &&
+      data.bscscan_url === `https://bscscan.com/tx/${data.txid}`) {
+    const link = node("a", "在 BscScan 核對交易");
+    link.href = data.bscscan_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    children.push(link);
+  }
+  $("tx-result").replaceChildren(...children);
+  $("tx-result").hidden = false;
+}
+$("tx-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (busy) return;
+  clearErrors();
+  $("tx-result").hidden = true;
+  const txid = $("tx-input").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txid)) {
+    $("tx-input").focus();
+    return showError("tx", "請輸入 0x 開頭、共 66 字元的 BNB Chain 交易編號。");
+  }
+  task("tx", async () => {
+    $("tx-status").textContent = "正在查證 BNB Chain 交易…";
+    $("tx-status").hidden = false;
+    try {
+      renderTransaction(await api("tx/lookup", { txid }, "POST", 30000));
+      $("tx-result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (error) {
+      if (error.message?.startsWith("等待逾時"))
+        throw new Error("鏈上服務暫不可用，請稍後再試。");
+      throw error;
+    } finally {
+      $("tx-status").hidden = true;
+    }
+  });
+});
 $("appeal-form").addEventListener("submit", (e) => {
   e.preventDefault();
   if (busy) return;
