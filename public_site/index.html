@@ -42,7 +42,7 @@
           <span class="brand-text">ChainGuard<small>防詐查核</small></span>
         </a>
         <nav aria-label="主選單">
-          <a href="#check">查核貼文</a><a href="#lookup">查帳號</a><a href="#support">線上諮詢</a><a href="#resources">求助管道</a>
+          <a href="#check">查核貼文</a><a href="#lookup">查帳號</a><a href="#support">心靈樹洞</a><a href="#resources">求助管道</a>
         </nav>
         <a class="header-call" href="tel:165">
           <svg class="i"><use href="#i-phone" /></svg>反詐專線 165
@@ -102,8 +102,8 @@
         <section id="continuation-note" class="continuation-note" hidden aria-live="polite">
           <h2>你正在接續一筆 Threads 查核</h2>
           <p id="continuation-time"></p>
-          <p>原文、網址和查核結果已經帶入，下方的線上諮詢也會接著這筆查核，不用重新說明。</p>
-          <a href="#support">前往線上諮詢 <svg class="i"><use href="#i-arrow" /></svg></a>
+          <p>原文、網址和查核結果已經帶入，下方的心靈樹洞也會接著這筆查核，不用重新說明。</p>
+          <a href="#support">前往心靈樹洞 <svg class="i"><use href="#i-arrow" /></svg></a>
           <p class="small-note">這是公開貼文的查核紀錄，有連結的人都能看到，保留 7 天。你在這裡的私人對話不會被分享。</p>
         </section>
 
@@ -270,7 +270,7 @@
                   <li><strong>不要再付任何錢</strong>「解凍費」「稅金」「保證金」付了也拿不回來。說能幫你追回款項的人，常常是第二次詐騙。</li>
                   <li><strong>下載查核報告，帶去報案</strong>報告裡有對方說過的話和網址查詢結果。</li>
                 </ol>
-                <a class="next-chat" href="#support">想找人聊聊？前往線上諮詢 <svg class="i"><use href="#i-arrow" /></svg></a>
+                <a class="next-chat" href="#support">不知道怎麼辦？到心靈樹洞聊聊心情、問問下一步 <svg class="i"><use href="#i-arrow" /></svg></a>
               </section>
 
               <section id="flag-section" class="result-block flag-section" hidden>
@@ -293,13 +293,18 @@
 
               <section class="report-card">
                 <div class="report-text">
-                  <h3>下載查核報告</h3>
-                  <p>報案或找銀行時可以直接出示。包含風險判斷、對方說過的話、網址查詢結果和報案準備清單。</p>
+                  <h3>把這次查核存成報告</h3>
+                  <p>去報案或找銀行時，把這份報告給對方看，就不用從頭解釋一遍。</p>
+                  <ul class="report-list">
+                    <li><svg class="i"><use href="#i-check" /></svg>風險高低，和可能走到詐騙的哪一步</li>
+                    <li><svg class="i"><use href="#i-check" /></svg>對方說過的可疑的話、給你的網址和帳號</li>
+                    <li><svg class="i"><use href="#i-check" /></svg>報案時要準備的東西清單</li>
+                  </ul>
                 </div>
                 <button type="button" class="btn btn-primary report-button" data-download>
-                  <svg class="i"><use href="#i-download" /></svg>下載報告（.txt）
+                  <svg class="i"><use href="#i-download" /></svg>下載報告
                 </button>
-                <p class="report-meta">報告在你的裝置上產生，不會另外上傳。</p>
+                <p class="report-meta">檔案只會存在你的手機或電腦裡，不會上傳到網路。</p>
               </section>
 
               <p id="result-notice" class="result-notice"></p>
@@ -377,59 +382,80 @@
       <section class="support-section" id="support">
         <div class="wrap"><div class="support-grid">
           <div class="support-intro">
-            <h2 class="section-title">線上諮詢</h2>
-            <p>不知道怎麼辦、心裡很亂，或想知道怎麼報案，都可以在這裡問。</p>
-            <p class="support-boundary">AI 只提供一般資訊和情緒支持，不能取代律師、心理師或警察，也不會幫你報案。</p>
-            <label class="field-label" for="region">你在哪裡？</label>
-            <select id="region">
-              <option value="TW">台灣</option>
-              <option value="OTHER">其他地區／不確定</option>
-            </select>
-            <div class="support-actions">
-              <button id="download" class="btn btn-outline" type="button" data-download>
-                <svg class="i"><use href="#i-download" /></svg>下載查核報告
-              </button>
-            </div>
-            <div class="clear-row">
-              <button id="clear" class="text-button danger" type="button">清除這次的內容</button>
-              <span id="clear-confirm" class="clear-confirm" hidden>
-                會清除本次私人會話與本頁輸入，無法復原。查核輸入、結果與公開快照仍依七天期限保留；社群回報與申訴保留 30 天。
-                <button type="button" id="clear-yes" class="btn btn-danger btn-sm">確定清除</button>
-                <button type="button" id="clear-no" class="btn btn-outline btn-sm">取消</button>
-              </span>
-            </div>
-            <p class="small-note">私人對話 1 小時後自動刪除。一般查核輸入、結果與分享出去的 Threads 查核紀錄保留 7 天，不含私人對話。AI 與查詢服務會依各自的隱私政策處理資料。下載的報告含有你貼上的內容，請小心保存。</p>
+            <img class="tree-art" src="./assets/tree-hollow.svg" width="285" height="313" alt="" />
+            <h2 class="section-title">心靈<mark>樹洞</mark></h2>
+            <p class="tree-lead">被騙不是你的錯。</p>
+            <p>生氣、難過、自責、不敢跟家人說，都可以在這裡說出來。這裡不會責怪你，也不用急著做決定。</p>
+            <ul class="tree-promises">
+              <li><svg class="i"><use href="#i-check" /></svg>不用留名字</li>
+              <li><svg class="i"><use href="#i-check" /></svg>對話 1 小時後自動刪除</li>
+              <li><svg class="i"><use href="#i-check" /></svg>想問怎麼報案也可以</li>
+            </ul>
+            <p class="support-boundary">回你的是 AI，不是真人。它可以陪你整理心情和下一步，但不能取代心理師、律師或警察，也不會幫你報案。</p>
+            <p class="crisis-line"><svg class="i"><use href="#i-phone" /></svg><span>如果有傷害自己的念頭，請馬上打 <a href="tel:1925">1925 安心專線</a>（24 小時、免費）。</span></p>
           </div>
 
           <div class="panel chat-panel">
             <div class="chat-header">
-              <strong>ChainGuard 線上諮詢</strong><small>AI 回覆</small>
+              <strong>樹洞</strong><small>AI 陪你聊</small>
             </div>
-            <div class="chat-modes" role="group" aria-label="諮詢類型">
-              <button type="button" data-mode="general" class="active" aria-pressed="true">一般問題</button>
-              <button type="button" data-mode="emotional" aria-pressed="false">情緒支持</button>
+            <div class="chat-modes" role="group" aria-label="你想聊什麼">
+              <button type="button" data-mode="emotional" class="active" aria-pressed="true">想說說話</button>
+              <button type="button" data-mode="general" aria-pressed="false">想問怎麼辦</button>
               <button type="button" data-mode="legal" aria-pressed="false">報案與法律</button>
             </div>
             <div id="messages" class="messages" role="log" aria-label="對話紀錄">
               <div class="message assistant">
                 <span>ChainGuard</span>
-                <p class="welcome-text">你好，請問遇到什麼狀況？可以直接說，也可以從下面的問題開始。</p>
+                <p class="welcome-text">嗨，我在這裡。發生什麼事都可以慢慢說，不用整理好，也不怕說錯。</p>
               </div>
             </div>
-            <div class="chat-suggestions">
-              <button type="button" data-suggestion="我好像被騙了，現在很自責。">我好像被騙了，很自責</button>
-              <button type="button" data-suggestion="我已經轉帳了，在台灣要如何保留證據和報案？">已經轉帳，下一步怎麼做？</button>
-              <button type="button" data-suggestion="有人拉我進投資群組，說老師會帶單，這可信嗎？">投資群組說老師會帶單，可信嗎？</button>
+            <div class="chat-suggestions" id="chat-suggestions">
+              <button type="button" data-suggestion="我好像被騙了，現在很自責，覺得自己很笨。">我好像被騙了，很自責</button>
+              <button type="button" data-suggestion="我被騙了，不敢跟家人說，怕被罵。">不敢跟家人說</button>
+              <button type="button" data-suggestion="我這幾天都睡不著，一直在想被騙的事。">睡不著，一直在想</button>
             </div>
             <p class="chat-safety"><svg class="i"><use href="#i-lock" /></svg>不要提供帳號密碼、OTP 驗證碼或私鑰。真正的客服和警察不會跟你要這些。</p>
             <form id="chat-form">
               <label class="sr-only" for="chat-input">你的訊息</label>
-              <textarea id="chat-input" rows="2" maxlength="2000" required placeholder="輸入你的問題…"></textarea>
+              <textarea id="chat-input" rows="2" maxlength="2000" required placeholder="想說什麼都可以…"></textarea>
               <button type="submit" id="send" aria-label="送出訊息"><svg class="i"><use href="#i-send" /></svg></button>
             </form>
             <div class="chat-footer">
               <span id="chat-status">訊息會送到 AI 服務。</span>
             </div>
+          </div>
+          <div class="support-tools">
+            <div class="tools-head">
+              <h3>設定地區、下載報告</h3>
+              <p>選好你在哪裡，回答會比較準；要去報案時，可以把這次的內容下載帶著。</p>
+            </div>
+              <div class="region-block">
+                <label class="field-label" for="region">你在哪裡？</label>
+                <p class="field-hint" id="region-hint">問報案或法律問題時，會用這個地區的規定回答。</p>
+                <select id="region" aria-describedby="region-hint">
+                  <option value="TW">台灣</option>
+                  <option value="OTHER">其他地區／不確定</option>
+                </select>
+              </div>
+              <div class="record-box">
+                <strong>這次的查核和對話</strong>
+                <p>要去報案的話，可以下載成報告帶著；不需要了，也可以全部清除。</p>
+                <div class="support-actions">
+                  <button id="download" class="btn btn-outline" type="button" data-download>
+                    <svg class="i"><use href="#i-download" /></svg>下載查核報告
+                  </button>
+                </div>
+              <div class="clear-row">
+                <button id="clear" class="text-button danger" type="button">清除這次的內容</button>
+                <span id="clear-confirm" class="clear-confirm" hidden>
+                  會清除本次私人會話與本頁輸入，無法復原。查核輸入、結果與公開快照仍依七天期限保留；社群回報與申訴保留 30 天。
+                  <button type="button" id="clear-yes" class="btn btn-danger btn-sm">確定清除</button>
+                  <button type="button" id="clear-no" class="btn btn-outline btn-sm">取消</button>
+                </span>
+              </div>
+              </div>
+              <p class="small-note">私人對話 1 小時後自動刪除。一般查核輸入、結果與分享出去的 Threads 查核紀錄保留 7 天，不含私人對話。AI 與查詢服務會依各自的隱私政策處理資料。下載的報告含有你貼上的內容，請小心保存。</p>
           </div>
         </div></div>
       </section>
