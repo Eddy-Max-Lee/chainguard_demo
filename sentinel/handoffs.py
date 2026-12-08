@@ -119,8 +119,14 @@ class HandoffStore:
             "original_unavailable",
             "has_images",
             "ocr",
+            "input_evidence",
+            "repost_check",
+            "account_entities",
+            "account_check",
             "final_summary",
             "fact_check",
+            "named_entities",
+            "search_check",
             "topic",
         }
         analysis = {k: v for k, v in analysis.items() if k in keys}

@@ -1,0 +1,27 @@
+[Unit]
+Description=ChainGuard sync of Taiwan government fraud-domain lists (165, moda)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+SupplementaryGroups=chainguard-handoffs
+ReadWritePaths=/var/lib/chainguard-handoffs
+Environment=FRAUD_DOMAINS_DB_PATH=/var/lib/chainguard-handoffs/fraud_domains.sqlite3
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/code/demo
+ExecStart=/code/demo/.venv/bin/python -m sentinel.fraud_domains sync
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=/code/demo/.data /code/demo/.env /code/demo/.env.threads-verification /code/demo/.codex /code/demo/.agents
+MemoryMax=512M
+TimeoutStartSec=15min

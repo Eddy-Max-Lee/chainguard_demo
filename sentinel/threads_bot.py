@@ -127,8 +127,11 @@ def format_reply(result):
         )
     )
     lines.extend("• " + label for label in labels[:3])
-    if any(link.get("status") == "flagged" for link in result.get("links", [])):
+    links = result.get("links", [])
+    if any(link.get("status") == "flagged" and link.get("provider") != "台灣涉詐網址清單" for link in links):
         lines.append("• 連結命中 GoPlus 釣魚風險標籤")
+    if any((link.get("tw_lists") or {}).get("status") == "listed" for link in links):
+        lines.append("• 網域名列 165／數發部涉詐網站清單")
     if result.get("original_unavailable"):
         lines.append("未能取得原貼文內容，請到網站貼上原文補充。")
     elif result.get("mode") == "rules_fallback":
@@ -246,7 +249,7 @@ class JobStore:
 class Bot:
     def __init__(self, graph, intelligence, store, username, daily_limit=30, handoffs=None, image_ocr=None):
         self.graph, self.intelligence, self.store = graph, intelligence, store
-        self.ocr = image_ocr or ImageOCR(store=getattr(intelligence, "store", None))
+        self.ocr = image_ocr or getattr(intelligence, "image_ocr", None) or ImageOCR(store=getattr(intelligence, "store", None))
         self.username, self.daily_limit = username.lower().lstrip("@"), daily_limit
         self.handoffs = handoffs or HandoffStore(store.path.parent / "handoffs.sqlite3")
 
@@ -439,7 +442,7 @@ class Bot:
             completed = len(image_texts)
             status = ("completed" if completed and completed == image_count and not ocr_truncated else "partial" if completed else "unavailable")
             result["ocr"] = {"status": status, "completed": completed, "attempted": len(urls), "total": image_count,
-                             "engine": "Tesseract", "truncated": ocr_truncated, "notice": "圖片OCR僅辨識文字，可能有誤；不判斷圖片真偽、影片或私人留言。"}
+                             "engine": getattr(self.ocr, "engine", "Tesseract"), "truncated": ocr_truncated, "notice": "圖片OCR僅辨識文字，可能有誤；不判斷圖片真偽、影片或私人留言。"}
             if ocr_text:
                 result["content_status"] = "text_and_image_ocr" if text else "image_ocr_text"
                 result["notice"] = "這是風險初篩，不是犯罪認定；包含圖片OCR辨識文字，地址與誤字請核對原圖。不判讀圖片真偽或私人留言。"

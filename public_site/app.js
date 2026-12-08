@@ -57,7 +57,6 @@ function setBusy(value, action) {
   for (const id of [
     "image-input",
     "image-add",
-    "image-ocr-button",
     "image-remove",
     "lookup-button",
     "flag-button",
@@ -68,11 +67,13 @@ function setBusy(value, action) {
   $("lookup-button").textContent =
     value && action === "lookup" ? "查詢中…" : "查詢";
   $("check-button").disabled = value;
+  $("post").disabled = value;
+  $("consent").disabled = value;
   $("send").disabled = value;
   $("clear").disabled = value;
   $("example").disabled = value;
   $("check-button").textContent =
-    value && action === "check" ? "正在查詢與分析，請稍候…" : "開始查核";
+    value && action === "check" ? "正在查詢與分析，請稍候…" : "開始審查";
   $("send").textContent = value && action === "chat" ? "…" : "↑";
   if (!$("chat-status").classList.contains("is-error"))
     $("chat-status").textContent = value
@@ -362,7 +363,156 @@ const RISK_LEVELS = {
   unknown: { name: "資訊不足", hint: "目前還無法判斷", bars: 1 },
 };
 
+const entityLabels = {
+  exchange: "交易所候選",
+  organization: "機構",
+  person: "人物",
+  project: "專案",
+  token: "代幣",
+  product: "產品",
+  campaign: "活動／計畫",
+};
+function renderSearchEvidence(data) {
+  const entities = data.named_entities || [];
+  $("names-section").hidden = !entities.length;
+  $("named-entities").replaceChildren(
+    ...entities.map((e) => {
+      const card = node("article", undefined, "name-evidence");
+      card.append(
+        node("h4", `${entityLabels[e.type] || "名稱"} · ${e.mention}`),
+      );
+      if (e.canonical_name && e.canonical_name !== e.mention)
+        card.append(node("p", `候選正式名稱：${e.canonical_name}`));
+      card.append(
+        node("p", `原文描述：${e.context_role || "待確認"}`),
+        node("blockquote", e.quote),
+      );
+      return card;
+    }),
+  );
+  const search = data.search_check;
+  $("search-section").hidden = !search;
+  $("search-status").textContent = search?.notice || "搜尋尚未執行。";
+  $("search-time").textContent = search?.checked_at
+    ? `${search.provider || "搜尋服務"} · ${search.cache?.hit ? "重用歷史搜尋" : "查詢時間"}：${search.checked_at}`
+    : "";
+  $("search-queries").replaceChildren(
+    ...(search?.queries || []).map((q) =>
+      node("li", `${q.query}（${q.status === "ok" ? "已搜尋" : "尚未完成"}）`),
+    ),
+  );
+  $("search-findings").replaceChildren(
+    ...(search?.findings || []).map((f) => {
+      const name =
+        entities.find((e) => e.id === f.entity_id)?.mention || "名稱";
+      return node(
+        "p",
+        `${name}：${f.summary}［${(f.source_ids || []).join("、")}］`,
+      );
+    }),
+  );
+  $("search-sources").replaceChildren();
+  for (const s of search?.sources || []) {
+    try {
+      const url = new URL(s.url);
+      if (url.protocol !== "https:" || url.username || url.password) continue;
+      const card = node("article", undefined, "name-evidence");
+      const a = node("a", `${s.id} · ${s.title || url.hostname} ↗`);
+      a.href = url.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      card.append(a, node("p", s.content || "未提供摘要", "small-note"));
+      $("search-sources").append(card);
+    } catch (_) {
+      /* Invalid evidence URLs are omitted. */
+    }
+  }
+}
+function renderInputEvidence(data) {
+  const evidence = data.input_evidence;
+  const images = evidence?.images || [];
+  const panel = $("input-evidence-body");
+  panel.replaceChildren();
+  $("input-evidence").open = false;
+  $("input-evidence-summary").textContent = `本次查核輸入${images.length ? `（圖片 ${images.length} 張${evidence.submitted_text ? "、文字／連結" : ""}）` : ""}`;
+  if (evidence) {
+    panel.append(node("h4", "你送出的文字／連結"), node("pre", evidence.submitted_text || "未輸入文字（僅圖片）"));
+  } else {
+    panel.append(node("p", "原始送出內容未另外保留；以下列出此案件可確認的分析資料。"));
+  }
+  if (images.length) {
+    for (const [i, image] of images.entries()) {
+      panel.append(node("h4", `圖片 ${i + 1}：${image.included ? "辨識文字已納入查核" : "未納入查核"}`),
+        node("p", `辨識狀態：${image.status === "completed" ? "完成" : image.status} · ${image.engine || "OCR"}`),
+        node("pre", image.text || "未取得辨識文字"));
+    }
+  } else if (data.ocr) {
+    panel.append(node("p", `貼文圖片：共 ${data.ocr.total ?? "未知"} 張，嘗試 ${data.ocr.attempted ?? "未知"} 張，成功辨識 ${data.ocr.completed ?? "未知"} 張。`));
+  } else {
+    panel.append(node("p", evidence ? "未附加圖片；未執行附加圖片 OCR。" : "沒有可確認的圖片辨識紀錄。"));
+  }
+  if (data.content_status === "public_threads_metadata")
+    panel.append(node("p", "連結只取得 Threads 公開描述，未取得貼文圖片；如需查核圖片內容，請附加圖片。"));
+  panel.append(node("h4", "實際送入分析的內容"), node("pre", evidence?.analyzed_text || data.analyzed_text || "未取得分析原文"));
+  panel.append(node("p", "OCR 可能誤讀或遺漏；圖片納入表示已分析辨識文字，不代表已確認圖片真偽。", "small-note"));
+}
+function renderAccountResearch(data) {
+  const accounts = data.account_entities || [];
+  const research = data.account_check;
+  $("account-research-section").hidden = !accounts.length;
+  const roles = {source_author:"發文者",quoted_author:"被引用／原作者",mentioned:"文中提及",unknown:"角色未確認"};
+  $("account-entities").replaceChildren(...accounts.map(a => {
+    const card = node("article",undefined,"name-evidence");
+    card.append(node("h4",`@${a.handle}${a.display_name ? ` · ${a.display_name}` : ""}`),
+      node("p",`平台：${a.platform === "unknown" ? "尚未確認" : a.platform}；${roles[a.role] || "角色未確認"}${a.origin === "source_url" ? "（依來源網址）" : "（文字／OCR語境候選）"}；身分尚未核驗。`),
+      node("blockquote",a.quote));
+    return card;
+  }));
+  $("account-search-status").textContent = research
+    ? `${research.notice}${research.checked_at ? ` ${research.cache?.hit ? "歷史搜尋" : "查詢時間"}：${research.checked_at}` : ""}`
+    : "帳號搜尋尚未執行。";
+  const verdicts = {impersonation_reported:"來源有冒用指稱",scam_association_reported:"來源有涉詐關聯指稱",identity_unverified:"證據不足／身分未確認"};
+  $("account-assessments").replaceChildren(...(research?.assessments || []).map(a => {
+    const handle = accounts.find(e => e.id === a.account_id)?.handle || a.account_id;
+    const card = node("article",undefined,"name-evidence");
+    card.append(node("h4",`@${handle}：${a.searched === false ? "本次未檢索" : verdicts[a.verdict] || "待查證"}`),node("p",a.summary));
+    for (const e of a.evidence || []) {
+      card.append(node("blockquote",`${e.quote}［${e.source_id}］`));
+    }
+    return card;
+  }));
+  $("account-queries").replaceChildren(...(research?.queries || []).map(q => node("li",q.query)));
+  $("account-sources").replaceChildren();
+  for (const s of research?.sources || []) {
+    try {
+      const url = new URL(s.url);
+      if (url.protocol !== "https:" || url.username || url.password) continue;
+      const a = node("a",`${s.id} · ${s.title || url.hostname} ↗`);
+      a.href = url.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+      const card = node("article",undefined,"name-evidence");
+      card.append(a,node("p",s.content,"small-note"));
+      $("account-sources").append(card);
+    } catch (_) { /* Invalid references are not rendered. */ }
+  }
+}
 function renderAnalysis(data) {
+  renderAccountResearch(data);
+  const repost = data.repost_check;
+  $("repost-section").hidden = !repost || repost.status === "not_detected";
+  $("repost-status").textContent = repost?.notice || "";
+  $("repost-accounts").textContent = repost ? `來源帳號：${repost.source_author || "未確認"}；內容標頭：${repost.claimed_author || "未確認"}。${repost.author_source === "text_candidate" ? "帳號來自文字／OCR候選，須核對完整網址。" : "依公開貼文網址比對。"}` : "";
+  $("repost-evidence").replaceChildren();
+  for (const evidence of repost?.evidence || []) {
+    try {
+      const url = new URL(evidence.url);
+      if (url.protocol !== "https:" || url.hostname !== "www.threads.com" || url.username || url.password) continue;
+      const a = node("a", "查看原作者公開聲明 ↗");
+      a.href = url.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+      $("repost-evidence").append(a, node("blockquote", evidence.quote), node("p", `來源核對時間：${evidence.checked_at || "未提供"}`, "small-note"));
+    } catch (_) { /* Invalid references are not rendered. */ }
+  }
+  renderInputEvidence(data);
+  renderSearchEvidence(data);
   analysis = data;
   renderKnown(data);
   renderFlag(data);
@@ -430,7 +580,7 @@ function renderAnalysis(data) {
     const incomplete = ocr.status === "partial" || ocr.status === "unavailable"
       ? "部分或全部圖片未取得文字，不能據此排除風險。"
       : "辨識文字仍可能有誤字或遺漏。";
-    $("image-ocr-provenance").textContent = `圖片文字來源：Tesseract；共 ${count(ocr.total)} 張圖片，已嘗試 ${count(ocr.attempted)} 張、成功辨識 ${count(ocr.completed)} 張。${incomplete}請對照原圖核對錢包地址、帳號與數字；這不代表已查證圖片真偽。${ocr.notice || ""}`;
+    $("image-ocr-provenance").textContent = `圖片文字來源：${ocr.engine || "未提供"}；共 ${count(ocr.total)} 張圖片，已嘗試 ${count(ocr.attempted)} 張、成功辨識 ${count(ocr.completed)} 張。${incomplete}請對照原圖核對錢包地址、帳號與數字；這不代表已查證圖片真偽。${ocr.notice || ""}`;
   } else {
     $("image-ocr-provenance").textContent = "";
   }
@@ -486,7 +636,32 @@ function renderAnalysis(data) {
               : "地址情報未取得。"),
       ),
     );
-    if (link.status === "flagged" || link.flags?.length)
+    const tw = link.tw_lists;
+    if (tw && link.provider !== tw.provider)
+      row.append(node("p", `${tw.provider}：${tw.notice || "未比對"}`));
+    if (link.detected_from)
+      row.append(
+        node(
+          "p",
+          link.detected_from === "model"
+            ? "由 AI 從變形寫法還原的網域，請核對原文"
+            : "從文字辨識的網域（原文未附連結）",
+          "small-note",
+        ),
+      );
+    for (const m of tw?.matches?.slice(0, 3) || [])
+      row.append(
+        node(
+          "p",
+          `${m.title}｜${m.matched}${m.label ? `｜${m.label}` : ""}${m.last_seen ? `｜最近 ${m.last_seen}` : ""}`,
+          "small-note",
+        ),
+      );
+    if (
+      link.status === "flagged" ||
+      link.flags?.length ||
+      tw?.status === "listed"
+    )
       row.classList.add("flagged");
     $("links").append(row);
   }
@@ -652,11 +827,12 @@ function showLoading(on) {
   }
 }
 
-// 圖片原始資料只留在目前頁面的記憶體，辨識必須另外送出。
-let selectedImage = "", imageReadVersion = 0;
+// 圖片只留在頁面記憶體，開始審查後才自動上傳辨識。
+let selectedImage = "", imageReadVersion = 0, imageReading = false;
 function resetImage() {
   imageReadVersion++;
   selectedImage = "";
+  imageReading = false;
   $("image-input").value = "";
   $("image-preview").removeAttribute("src");
   $("image-preview-wrap").hidden = true;
@@ -674,16 +850,18 @@ function selectImage(file) {
   if (!file.size || file.size > 4 * 1024 * 1024)
     return showError("ocr", "圖片上限為 4 MiB，請縮小後再選擇。");
   const version = imageReadVersion;
+  imageReading = true;
   const reader = new FileReader();
   reader.onload = () => {
     if (version !== imageReadVersion) return;
+    imageReading = false;
     selectedImage = String(reader.result);
     $("image-preview").src = selectedImage;
     $("image-preview-wrap").hidden = false;
-    $("image-ocr-status").textContent = "圖片已備妥，尚未上傳。勾選同意後，按「辨識圖片文字」。";
+    $("image-ocr-status").textContent = "圖片已附加，按「開始審查」後會自動辨識，並與文字一起查核。";
   };
   reader.onerror = () => {
-    if (version === imageReadVersion) showError("ocr", "圖片讀取失敗，請重新選擇。");
+    if (version === imageReadVersion) { imageReading = false; showError("ocr", "圖片讀取失敗，請重新選擇。"); }
   };
   reader.readAsDataURL(file);
 }
@@ -702,37 +880,34 @@ $("post").addEventListener("paste", e => {
 });
 $("image-add").addEventListener("click", () => { if (!busy) $("image-input").click(); });
 $("image-remove").addEventListener("click", () => { if (!busy) resetImage(); });
-$("image-ocr-button").addEventListener("click", () => {
-  if (busy || !selectedImage) return;
-  if (!$("consent").checked) {
-    $("consent").focus();
-    return showError("ocr", "請先勾選下方的同意說明，才能送出圖片辨識。");
-  }
-  task("ocr", async () => {
-    $("image-ocr-status").textContent = "正在辨識圖片文字，請稍候…";
+async function recognizeForCheck(content) {
+  try {
+    $("image-ocr-status").textContent = "正在辨識圖片文字，完成後會自動整合查核…";
     const result = await api("ocr", { image: selectedImage, consent: true });
-    if (result.status !== "completed" || typeof result.text !== "string" || !result.text.trim())
-      throw new Error(result.status === "empty" ? "未辨識出文字；這不代表安全。請換一張清晰圖片，或手動輸入內容。" : "圖片辨識暫時無法完成；這不代表安全。請稍後再試，或手動輸入內容。");
-    const text = result.text.trim();
+    const text = typeof result.text === "string" ? result.text.trim() : "";
     $("image-ocr-text").value = text;
-    const current = $("post").value;
-    const combined = current + (current ? "\n\n" : "") + "【圖片 OCR 辨識文字，請核對】\n" + text;
-    if (combined.length > 8000) {
+    if (result.status !== "completed" || !text)
+      throw new Error("圖片未取得可用文字，本次未送出查核；這不代表安全。請換清晰圖片或移除圖片後重試。");
+    if (result.truncated || content.length + text.length + 30 > 8000) {
       $("image-ocr-copy").hidden = false;
-      throw new Error("加上辨識文字後超過 8,000 字，未加入內容欄。請從下方複製需要的文字，核對並縮短後再查核。");
+      throw new Error("圖片文字截短或整合後超過 8,000 字，本次未送出查核。請拆圖或複製下方文字、縮短並移除圖片後重試。");
     }
-    $("post").value = combined;
-    $("post").dispatchEvent(new Event("input"));
-    $("image-ocr-copy").hidden = true;
-    $("image-ocr-status").textContent = "辨識文字已加入內容欄，可自行修改。請核對文字與地址，再送出查核。" + (result.truncated ? " 注意：辨識文字已截短，請拆圖補查剩餘內容。" : "");
-  });
-});
+    if (!result.ocr_id) throw new Error("圖片辨識紀錄未取得，本次未送出查核，請重試。");
+    $("image-ocr-status").textContent = "圖片文字已辨識，正在與輸入內容一起查核。";
+    return result.ocr_id;
+  } catch (error) {
+    showError("ocr", error.message);
+    throw error;
+  }
+}
 
 // 8 自訂表單驗證：錯誤寫在欄位旁邊
 function validateCheckForm() {
   const text = $("post").value.trim();
   let msg = "";
-  if (text.length < 4) {
+  if (imageReading) {
+    msg = "圖片仍在讀取，請稍候再開始審查。";
+  } else if (text.length < 4 && !selectedImage) {
     msg = "請先貼上想查的內容或連結（至少 4 個字）。";
     $("post").focus();
   } else if (text.length > 8000) {
@@ -744,19 +919,19 @@ function validateCheckForm() {
   }
   $("post").setAttribute(
     "aria-invalid",
-    String(text.length < 4 || text.length > 8000),
+    String((text.length < 4 && !selectedImage) || text.length > 8000),
   );
   $("consent").setAttribute(
     "aria-invalid",
     String(
-      !!msg && text.length >= 4 && text.length <= 8000 && !$("consent").checked,
+      !!msg && (text.length >= 4 || !!selectedImage) && text.length <= 8000 && !$("consent").checked,
     ),
   );
   document
     .querySelector(".consent-row")
     .classList.toggle(
       "invalid",
-      !!msg && !$("consent").checked && text.length >= 4 && text.length <= 8000,
+      !!msg && !$("consent").checked && (text.length >= 4 || !!selectedImage) && text.length <= 8000,
     );
   $("form-error").textContent = msg;
   $("form-error").hidden = !msg;
@@ -776,7 +951,11 @@ $("check-form").addEventListener("submit", (e) => {
     showLoading(true);
     let result;
     try {
-      result = await api("analyze", { content: $("post").value.trim() });
+      const content = $("post").value.trim();
+      const payload = { content };
+      if (selectedImage) payload.ocr_id = await recognizeForCheck(content);
+      result = await api("analyze", payload);
+      if (selectedImage) $("image-ocr-status").textContent = "圖片辨識文字已納入本次查核，請展開結果的「本次查核輸入」核對。";
     } finally {
       showLoading(false);
     }
@@ -887,6 +1066,24 @@ function buildReport() {
   // 3. 詳細內容
   if (analysis) {
     out.push(H("詳細內容"));
+    if (analysis.account_entities?.length) {
+      out.push("結構化帳號：");
+      for (const a of analysis.account_entities) out.push(`@${a.handle}；平台：${a.platform}；角色候選：${a.role}`,a.quote);
+      out.push("帳號檢索：",analysis.account_check?.notice || "尚未搜尋");
+      for (const a of analysis.account_check?.assessments || []) out.push(`${a.account_id}：${a.verdict}；${a.summary}`,...(a.evidence || []).map(e => `${e.source_id}：${e.quote}`));
+      for (const s of analysis.account_check?.sources || []) out.push(`${s.id} · ${s.title}：${s.url}`);
+    }
+    if (analysis.repost_check) {
+      out.push("帳號與內容來源：", analysis.repost_check.notice || "");
+      for (const e of analysis.repost_check.evidence || []) out.push(e.url, e.quote);
+    }
+    if (analysis.input_evidence) {
+      const e = analysis.input_evidence;
+      out.push("本次查核輸入：", e.submitted_text || "僅圖片、無手動文字");
+      for (const [i, image] of (e.images || []).entries())
+        out.push(`圖片 ${i + 1}：${image.included ? "辨識文字已納入" : "未納入"}；${image.status}`, image.text || "");
+      if (!e.images?.length) out.push("未附加圖片");
+    }
     const nums = ["一", "二", "三", "四"];
     let n = 0;
     if (analysis.signals?.length) {
@@ -906,7 +1103,34 @@ function buildReport() {
         out.push(
           `  - ${l.url || l.address}（${l.provider || "GoPlus"}：${l.notice || flags}）`,
         );
+        if (l.tw_lists && l.provider !== l.tw_lists.provider)
+          out.push(`    ${l.tw_lists.provider}：${l.tw_lists.notice || "未比對"}`);
       });
+    }
+    if (analysis.named_entities?.length) {
+      out.push("辨識出的名稱（原文描述，尚待查證）：");
+      for (const e of analysis.named_entities)
+        out.push(
+          `${entityLabels[e.type] || "名稱"}：${e.mention}；候選正式名稱：${e.canonical_name || e.mention}`,
+          `原文描述：${e.context_role || "待確認"}；原文證據：${e.quote}`,
+        );
+    }
+    if (analysis.search_check) {
+      const s = analysis.search_check;
+      out.push(
+        "搜尋查證：",
+        `${s.provider} · ${s.checked_at || "未搜尋"}`,
+        s.notice || s.status,
+      );
+      for (const q of s.queries || [])
+        out.push(`查詢：${q.query}（${q.status}）`);
+      for (const f of s.findings || [])
+        out.push(`${f.entity_id}：${f.summary}［${f.source_ids.join("、")}］`);
+      for (const source of s.sources || [])
+        out.push(
+          `${source.id} · ${source.title}：${source.url}`,
+          source.content,
+        );
     }
     if (analysis.final_summary) out.push("綜合總結：", analysis.final_summary);
     if (analysis.fact_check)

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ChainGuard 管理後台</title>
+    <link rel="stylesheet" href="__ASSET__/admin.css" />
+  </head>
+  <body>
+    <section id="loginpanel" class="loginpanel">
+      <form id="loginform" class="panel loginbox">
+        <div class="eyebrow">SECURITY OPERATIONS</div>
+        <h1>◈ ChainGuard 後台</h1>
+        <p>請輸入管理密碼以存取查核紀錄與威脅情報。</p>
+        <label for="password">管理密碼</label
+        ><input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          required
+          maxlength="256"
+        /><button class="primary" id="loginbutton">登入後台</button>
+        <p id="loginerror" role="alert"></p>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <aside>
+        <h1>◈ ChainGuard</h1>
+        <small>THREAT INTELLIGENCE / LIVE</small>
+        <nav>
+          <button class="active" id="navall">▤ <span>辨識任務</span></button
+          ><button id="navrisk">◉ <span>高風險案件</span></button
+          ><button id="naverror">⚠ <span>執行異常</span></button
+          ><button id="navgraph">◈ <span>跨帳號威脅圖譜</span></button>
+        </nav>
+        <div><small>● INTELLIGENCE DATABASE</small></div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <div class="eyebrow">SECURITY OPERATIONS / TRACE EXPLORER</div>
+            <h2>辨識任務工作台</h2>
+            <p class="sub">追蹤每一次 AI 防詐辨識的工具調用、證據與輸出。</p>
+          </div>
+          <div class="controls">
+            <button class="secondary" id="refresh">重新整理</button
+            ><button class="secondary" id="logout">登出</button
+            ><button class="primary" id="newtask">＋ 新增查核</button>
+          </div>
+        </header>
+        <div class="stats" id="stats"></div>
+        <div id="operations">
+          <section class="panel">
+            <div class="toolbar">
+              <div>
+                <h3>Agent 執行紀錄</h3>
+                <small id="count"></small>
+              </div>
+              <div class="filters">
+                <input
+                  aria-label="搜尋任務"
+                  id="search"
+                  placeholder="搜尋任務 ID、貼文、來源"
+                /><select aria-label="風險篩選" id="risk">
+                  <option value="all">全部風險</option>
+                  <option value="high">高風險</option>
+                  <option value="medium">待確認</option>
+                  <option value="low">低風險訊號</option>
+                  <option value="unknown">未確認</option></select
+                ><select aria-label="執行狀態篩選" id="status">
+                  <option value="all">全部狀態</option>
+                  <option value="done">已完成</option>
+                  <option value="error">部分失敗</option>
+                  <option value="unknown">僅留存摘要</option>
+                </select>
+              </div>
+            </div>
+            <div class="tablehead">
+              <span>任務 / 來源</span><span>風險</span><span>狀態</span
+              ><span class="hide-mobile">耗時</span
+              ><span class="hide-mobile">時間</span><span></span>
+            </div>
+            <div id="tasks"></div>
+          </section>
+        </div>
+        <div id="intel" hidden>
+          <div class="detailhead">
+            <div>
+              <div class="eyebrow">CROSS-CASE CORRELATION / DATABASE</div>
+              <h3>跨帳號威脅關聯圖譜</h3>
+              <small><span id="graphcount">正在讀取資料庫</span></small>
+            </div>
+            <button id="backtasks">返回辨識任務</button>
+          </div>
+          <div class="main">
+            <section class="panel">
+              <div class="bar">
+                <span>01 / THREAT NETWORK</span>
+                <div class="controls">
+                  <input
+                    id="graphquery"
+                    aria-label="搜尋圖譜"
+                    placeholder="帳號、網址或錢包"
+                  /><button id="graphsearch">搜尋</button
+                  ><button id="shared">只看共同指標</button
+                  ><button id="filter">只看高風險連線</button
+                  ><button id="reset">重設</button>
+                </div>
+              </div>
+              <div class="graph">
+                <svg
+                  viewBox="0 0 840 470"
+                  aria-label="可互動的威脅資料庫關聯圖"
+                >
+                  <defs>
+                    <filter
+                      id="glow"
+                      x="-80%"
+                      y="-80%"
+                      width="260%"
+                      height="260%"
+                    >
+                      <feGaussianBlur stdDeviation="4" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+                  <g id="edges"></g>
+                  <g id="nodes"></g>
+                </svg>
+              </div>
+              <div class="legend">
+                @ 帳號 · ₿ 錢包 · ◎ 網址／網域 · ◇ 頻道 · 紅色表示歷史風險標記 ·
+                點擊節點查看證據
+              </div>
+            </section>
+            <section class="panel">
+              <div class="bar">02 / EVIDENCE INTEL</div>
+              <div class="side" id="graphdetail" aria-live="polite"></div>
+            </section>
+          </div>
+          <section class="panel footer">
+            <div class="bar">
+              03 / INVESTIGATION TRACE <button id="scan">重新讀取圖譜</button>
+            </div>
+            <div class="logs" id="logs" aria-live="polite"></div>
+          </section>
+        </div>
+        <p class="note">
+          資料來自目前專案的威脅資料庫，保留七天；最多載入最近 200
+          筆任務。歷史紀錄沒有留存的步驟與耗時顯示為未知。風險初篩不是犯罪認定；未命中不代表安全。
+        </p>
+        <p id="notice" role="status"></p>
+      </main>
+    </div>
+    <dialog id="dialog">
+      <h2>新增查核任務</h2>
+      <p class="sub">
+        輸入公開貼文文字、Threads
+        貼文網址或帳號，透過現有查核服務分析並保存證據。
+      </p>
+      <label for="sample">查核內容</label
+      ><textarea
+        id="sample"
+        minlength="4"
+        maxlength="8000"
+        placeholder="貼上要查核的公開內容"
+      ></textarea>
+      <p id="analysiserror" role="alert"></p>
+      <pre id="analysisresult" hidden></pre>
+      <div class="line">
+        <button class="secondary" id="cancel">取消</button
+        ><button class="primary" id="start">開始查核</button>
+      </div>
+    </dialog>
+    <div id="toast" class="toast hidden"></div>
+    <script src="__ASSET__/admin.js" defer></script>
+  </body>
+</html>

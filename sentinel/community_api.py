@@ -63,5 +63,18 @@ def entity_lookup(entity, intelligence, community):
         evidence = lookup(entity["value"]) if lookup else {"status": "unavailable"}
         result["url_risk"] = {key: evidence.get(key) for key in (
             "status", "flags", "provider", "notice", "cache", "retrieved_at")}
+        listed = evidence.get("tw_lists")
+        if listed:
+            risk = result["url_risk"]
+            risk["tw_lists"] = listed
+            risk["reasons"] = [
+                f"GoPlus：{evidence.get('notice') or '查詢未完成'}",
+                f"{listed['provider']}：{listed.get('notice', '')}",
+                *(f"{m['title']}：{m['matched']}（{m.get('label') or '未分類'}；最近 {m.get('last_seen') or '日期不明'}）"
+                  for m in listed.get("matches", [])[:3]),
+            ]
+            risk["provider"] = "GoPlus、" + listed["provider"]
+            if listed.get("status") == "listed":
+                risk["status"] = "flagged"
     result["notice"] = "使用者回報未經查證；回報則數不代表人數或犯罪認定。沒有紀錄也不代表安全。"
     return result

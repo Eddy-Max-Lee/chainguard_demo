@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./style.css" />
-    <script src="./app.js" defer></script>
+    <script src="./app.js?v=20261208-doubao-images" defer></script>
   </head>
   <body>
     <!-- 線性圖示（同一套 24px、1.8 線寬） -->
@@ -123,13 +123,12 @@
               ></textarea><div id="image-preview-wrap" hidden>
                   <img id="image-preview" alt="你選擇的圖片，請用來核對辨識文字" />
                   <div class="image-actions">
-                    <button type="button" class="btn btn-ghost" id="image-ocr-button">辨識圖片文字</button>
                     <button type="button" class="text-button" id="image-remove">移除圖片</button>
                   </div>
                 </div><div class="composer-toolbar"><button id="image-add" type="button" aria-label="加入圖片" title="加入圖片">＋</button><div class="input-meta">
                 <button type="button" id="example" class="text-button">用範例試試</button>
                 <span id="count">0 / 8,000</span>
-              </div></div><input id="image-input" type="file" hidden accept="image/jpeg,image/png,image/webp" aria-describedby="image-help" /></div><p id="image-help" class="small-note">可貼上圖片，或按＋加入（JPEG／PNG／WebP，4 MiB內）。辨識後請核對文字與地址。</p><p id="image-ocr-status" class="small-note" aria-live="polite"></p>
+              </div></div><input id="image-input" type="file" hidden accept="image/jpeg,image/png,image/webp" aria-describedby="image-help" /></div><p id="image-help" class="small-note">可貼上圖片，或按＋加入（JPEG／PNG／WebP，4 MiB內）。按「開始審查」後會自動辨識，與文字一起查核。</p><p id="image-ocr-status" class="small-note" aria-live="polite"></p>
                 <p id="ocr-error" class="form-error" role="alert" hidden></p>
                 <div id="image-ocr-copy" hidden>
                   <label for="image-ocr-text">辨識文字（可選取複製；超過上限會截短）</label>
@@ -139,10 +138,10 @@
 
               <div class="consent-row">
                 <input id="consent" type="checkbox" required />
-                <label for="consent">我同意圖片送至本站伺服器，以本機 Tesseract 辨識文字；原圖不保存，辨識文字快取 24 小時。按「開始查核」後，文字才會送到 AI 與 vTaiwan 分析，網址和錢包地址會送到 GoPlus 查詢；查核輸入與結果保留七天。不要提供密碼、私鑰或身分證字號。</label>
+                <label for="consent">我同意附加圖片及 Threads 公開預覽圖經本站伺服器送至 Agicto 豆包模型辨識文字；本站不保存原圖，供應商依其政策處理，辨識文字快取 24 小時。按「開始審查」後會先辨識附加圖片，與輸入文字整合後送到 AI 分析；辨識出的公開名稱與社群帳號名稱會送至 Tavily 搜尋，來源摘要會交由 AI 整理。啟用時亦送 vTaiwan 查核，網址和錢包地址會送到 GoPlus 查詢；查核輸入與結果保留七天。不要提供密碼、私鑰或身分證字號。</label>
               </div>
               <p id="form-error" class="form-error" role="alert" hidden></p>
-              <button type="submit" class="primary-button" id="check-button">開始查核</button>
+              <button type="submit" class="primary-button" id="check-button">開始審查</button>
             </form>
             <p class="small-note">網址和文字會分開判斷。如果讀不到網址的內容，會請你把文字貼上來。</p>
           </section>
@@ -172,6 +171,10 @@
             </div>
 
             <div id="result" hidden>
+              <details id="input-evidence" class="result-block analysis-details">
+                <summary id="input-evidence-summary">本次查核輸入</summary>
+                <div id="input-evidence-body"></div>
+              </details>
               <div class="risk-head">
                 <div id="result-badge" class="result-badge"></div>
                 <h3 id="result-title"></h3>
@@ -198,6 +201,22 @@
                 <span id="result-mode" class="mode-pill"></span>
               </div>
 
+              <section id="account-research-section" class="result-block" hidden>
+                <h3>帳號辨識與檢索</h3>
+                <div id="account-entities"></div>
+                <p id="account-search-status"></p>
+                <div id="account-assessments"></div>
+                <details><summary>查看帳號檢索字詞與來源</summary>
+                  <ul id="account-queries"></ul>
+                  <div id="account-sources"></div>
+                </details>
+              </section>
+              <section id="repost-section" class="result-block" hidden>
+                <h3>帳號與內容來源查核</h3>
+                <p id="repost-status"></p>
+                <p id="repost-accounts" class="small-note"></p>
+                <div id="repost-evidence"></div>
+              </section>
               <section id="stage-section" class="result-block stage-section" hidden>
                 <h3>對照殺豬盤<span class="term-note">（假投資詐騙）</span>的四個步驟</h3>
                 <p class="stage-sub">殺豬盤通常照這四步走，越後面越難拿回錢。</p>
@@ -213,6 +232,22 @@
                 <h3>找到的詐騙話術</h3>
                 <div id="signals"></div>
               </section>
+
+            <section id="names-section" class="result-block" hidden>
+              <h3>辨識出的名稱</h3>
+              <p class="small-note">依原文上下文擷取；候選正式名稱與貼文描述均尚待查證。</p>
+              <div id="named-entities"></div>
+            </section>
+            <section id="search-section" class="result-block" hidden>
+              <h3>搜尋查證</h3>
+              <p id="search-status" role="status"></p>
+              <p id="search-time" class="small-note"></p>
+              <div id="search-findings"></div>
+              <details id="search-source-details"><summary>查看搜尋字詞與引用來源</summary>
+                <ul id="search-queries"></ul>
+                <div id="search-sources" class="search-sources"></div>
+              </details>
+            </section>
 
               <details id="analysis-details" class="result-block analysis-details"><summary>詳細查核與資料來源</summary>
             <p id="cache-notice" class="content-note" hidden></p>
@@ -458,7 +493,7 @@
 
       <footer class="site-footer">
         <div class="wrap footer-inner">
-          <a href="./" class="footer-brand">ChainGuard 防詐查核</a>
+          <a href="./" class="footer-brand">ChainGuard 防詐查核</a><nav class="legal-links" aria-label="法律資訊 / Legal information"><a href="/privacy">隱私政策 / Privacy</a><a href="/terms">服務條款 / Terms</a><a href="/data-deletion">資料刪除 / Data deletion</a></nav>
           <p>查核結果只是風險初篩，不是犯罪認定；沒有找到風險，不代表一定安全。<br />官方資源核對日期：2026-12-06。私人對話彼此隔離；分享連結只包含原文與查核紀錄。</p>
         </div>
       </footer>

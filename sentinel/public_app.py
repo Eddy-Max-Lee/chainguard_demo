@@ -23,8 +23,8 @@ from .community_api import community_path, entity_lookup, prepare_analysis
 from .config import ROOT, settings
 from .handoffs import HandoffStore
 from .localization import localize_analysis, localize_reply
-from .ocr import ImageOCR
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
+from .vision import AgictoImageOCR
 
 COOKIE = "__Secure-cg_session"
 
@@ -37,6 +37,7 @@ class Session:
     busy: bool = False
     case_id: str | None = None
     reported_entities: set = field(default_factory=set)
+    ocr_receipt: dict | None = None
 
 
 class ImageInput(BaseModel):
@@ -45,7 +46,8 @@ class ImageInput(BaseModel):
 
 
 class AnalyzeInput(BaseModel):
-    content: str = Field(min_length=4, max_length=8000, pattern=r"\S")
+    content: str = Field(default="", max_length=8000)
+    ocr_id: str | None = Field(default=None, min_length=10, max_length=100)
 
 
 class ChatInput(BaseModel):
@@ -94,7 +96,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     }
     intelligence = intelligence or PublicIntelligence(config)
     community = CommunityStore(community_path(config))
-    image_ocr = image_ocr or ImageOCR(store=getattr(intelligence, "store", None))
+    image_ocr = image_ocr or getattr(intelligence, "image_ocr", None) or AgictoImageOCR(config, store=getattr(intelligence, "store", None))
     handoffs = handoffs or HandoffStore(config.get("HANDOFF_DB_PATH") or ".data/handoffs.sqlite3")
 
     @asynccontextmanager
@@ -232,7 +234,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             "status": "ok",
             "ai_configured": intelligence.configured,
             "ocr_available": image_ocr.available,
-            "ocr_engine": "Tesseract（繁中／簡中／英文）",
+            "ocr_engine": getattr(image_ocr, "engine", "Tesseract（繁中／簡中／英文）"),
             "privacy": "私人聊天一小時後失效；查核原文、情報與公開案件保留七天供重複比對；社群回報與申訴加密保存三十天",
         }
 
@@ -325,9 +327,15 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 raise HTTPException(429, "目前已有圖片正在辨識，請稍後重試")
             item.busy = True
         try:
-            return image_ocr.read_data_url(body.image)
+            result = dict(image_ocr.read_data_url(body.image))
+            receipt_id = secrets.token_urlsafe(24)
+            with lock:
+                item.ocr_receipt = {"id": receipt_id, "result": result}
+            return {**result, "ocr_id": receipt_id}
         except ValueError as error:
-            raise HTTPException(422, "圖片格式、大小或像素不符合限制；請使用4MB以內的PNG、JPEG或WebP靜態圖片") from error
+            raise HTTPException(
+                422, "圖片格式、大小或像素不符合限制；請使用4MB以內的PNG、JPEG或WebP靜態圖片"
+            ) from error
         finally:
             with lock:
                 item.busy = False
@@ -339,16 +347,63 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             item = current(request)
             if item.busy:
                 raise HTTPException(409, "上一則請求仍在處理中")
+            submitted_text = body.content.strip()
+            content = submitted_text
+            receipt = None
+            if body.ocr_id:
+                stored = item.ocr_receipt
+                if not stored or not secrets.compare_digest(stored["id"], body.ocr_id):
+                    raise HTTPException(422, "圖片辨識紀錄不存在或已過期，請重新送出圖片。")
+                receipt = stored["result"]
+                ocr_text = str(receipt.get("text") or "").strip()
+                if receipt.get("status") != "completed" or not ocr_text or receipt.get("truncated"):
+                    raise HTTPException(422, "圖片文字未完整取得，請核對圖片後重新送出。")
+                content = (
+                    (submitted_text + "\n\n" if submitted_text else "")
+                    + "【圖片 OCR 辨識文字，請核對】\n"
+                    + ocr_text
+                )
+            if not 4 <= len(content) <= 8000:
+                raise HTTPException(422, "整合後內容須為4至8,000字，請縮短文字或拆圖再查核。")
+
+            def prepare_result(raw):
+                result = prepare_analysis(raw, content, community)
+                result["input_evidence"] = {
+                    "submitted_text": submitted_text,
+                    "analyzed_text": result.get("analyzed_text", content),
+                    "images": [],
+                }
+                if receipt:
+                    result["input_evidence"]["images"] = [
+                        {
+                            "status": receipt["status"],
+                            "included": True,
+                            "text": receipt["text"],
+                            "engine": receipt.get("engine", "Tesseract"),
+                        }
+                    ]
+                    result["content_status"] = (
+                        "text_and_image_ocr" if submitted_text else "image_ocr_text"
+                    )
+                    result["ocr"] = {
+                        "status": "completed",
+                        "total": 1,
+                        "attempted": 1,
+                        "completed": 1,
+                        "engine": receipt.get("engine", "Tesseract"),
+                    }
+                return result
+
             lookup = getattr(intelligence, "get_cached_analysis", None)
-            cached = lookup(body.content) if lookup else None
+            cached = lookup(content) if lookup else None
             if cached is not None:
                 rate(request, 40)
-                item.analysis, item.messages, item.case_id = prepare_analysis(cached, body.content, community), [], None
+                item.analysis, item.messages, item.case_id = prepare_result(cached), [], None
                 item.reported_entities.clear()
                 return item.analysis
         item = begin(request)
         try:
-            result = prepare_analysis(intelligence.analyze(body.content), body.content, community)
+            result = prepare_result(intelligence.analyze(content))
             with lock:
                 item.analysis = result
                 item.reported_entities.clear()
@@ -465,7 +520,15 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     def resources():
         return {"sources": SOURCES, "verified_on": "2026-12-06"}
 
-    # Deliberately separate from operator withdrawal data, audit signing keys and moderation APIs.
+    from .admin import install_admin
+
+    def admin_reserve(request, maximum, category):
+        with lock:
+            rate(request, maximum, category)
+
+    install_admin(app, config, intelligence, capacity, admin_reserve)
+
+    # Deliberately separate from operator withdrawal data and audit signing keys.
     app.mount(
         "/",
         StaticFiles(directory=Path(__file__).resolve().parent.parent / "public_site", html=True),

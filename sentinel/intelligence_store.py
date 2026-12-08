@@ -1,5 +1,3 @@
-from .localization import traditional_output
-
 """Bounded public intelligence history; never used for private support conversations."""
 
 import hashlib
@@ -13,6 +11,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from .localization import traditional_output
 
 THREADS_HOSTS = {"threads.net", "www.threads.net", "threads.com", "www.threads.com"}
 TRACKING = {"fbclid", "gclid", "igshid", "igsh", "ref_src"}
@@ -139,6 +139,10 @@ class IntelligenceStore:
         result = json.loads(row["payload"])
         result["cached"] = True
         if kind == "post":
+            search = result.get("search_check", {})
+            if search.get("cache", {}).get("expires_at"):
+                search["cache"]["hit"] = True
+                search["cached"] = True
             for item in [*result.get("links", []), *result.get("addresses", [])]:
                 if item.get("cache", {}).get("expires_at"):
                     item["cache"]["hit"] = True
@@ -222,8 +226,8 @@ class IntelligenceStore:
         self.prune()
         with self.connect() as c:
             rows = c.execute(
-                "SELECT * FROM intelligence_records WHERE (? IS NULL OR kind=?) AND (instr(lower(value),lower(?))>0 OR instr(lower(detail),lower(?))>0) ORDER BY last_checked DESC LIMIT ?",
-                (kind, kind, query, query, max(1, min(int(limit), 200))),
+                "SELECT * FROM intelligence_records WHERE (? IS NULL OR kind=?) AND (instr(lower(value),lower(?))>0 OR instr(lower(detail),lower(?))>0 OR EXISTS (SELECT 1 FROM intelligence_sources s WHERE s.kind=intelligence_records.kind AND s.value=intelligence_records.value AND instr(lower(s.source),lower(?))>0)) ORDER BY last_checked DESC LIMIT ?",
+                (kind, kind, query, query, query, max(1, min(int(limit), 200))),
             ).fetchall()
             records = []
             for row in rows:
@@ -299,13 +303,17 @@ class IntelligenceCacheMixin:
             else None
         )
         settings = {
-            "policy": "public-intelligence-v1",
+            "policy": "public-intelligence-v9-conditional-doubao-images",
             "model": self.agent.model,
             "base": self.agent.base,
             "effort": self.agent.effort,
             "llm_enabled": self.agent.configured,
+            "image_enabled": bool(self.agent.key),
             "wallet_enabled": bool(self.addresses.key and self.addresses.secret),
             "fact_enabled": self.fact_checker.enabled,
+            "search_enabled": str(config.get("AI_SEARCH_ENABLED", "true")).lower() in {"1", "true", "yes"},
+            "search_configured": bool(config.get("TAVILY_API_KEY")),
+            "tw_lists": bool(getattr(getattr(self, "fraud_domains", None), "path", None)),
         }
         self.fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
 
@@ -335,6 +343,9 @@ class IntelligenceCacheMixin:
 
     def _text_analysis(self, prompt, text):
         # Only this public-post call site is cached; chat/model_json remain ephemeral.
+        from .account_research import extract_accounts
+        from .entity_search import validate_entities
+        from .fraud_domains import validate_domains
         from .risk import SIGNALS
 
         def lookup():
@@ -359,6 +370,9 @@ class IntelligenceCacheMixin:
             return {
                 "summary": data["summary"],
                 "signals": [{"name": i["name"], "quote": i["quote"]} for i in signals],
+                "named_entities": validate_entities(data.get("named_entities"), text),
+                "account_entities": extract_accounts(data.get('account_entities'), text),
+                "domains": validate_domains(data.get("domains"), text),
             }
 
         if not self.store:
@@ -374,9 +388,12 @@ class IntelligenceCacheMixin:
             return result
 
     def _link_lookup(self, url):
-        return self._component(
+        result = self._component(
             "url", canonical_url(url) or url, "goplus-phishing-v1", lambda: self.checker.lookup(url)
         )
+        index = getattr(self, "fraud_domains", None)
+        # The local list is read fresh each time and never stored in the GoPlus cache entry.
+        return {**result, "tw_lists": index.lookup(url)} if index is not None else result
 
     def _wallet_lookup(self, descriptor):
         address = descriptor["address"]
@@ -399,6 +416,7 @@ class IntelligenceCacheMixin:
             "content": result.get("analyzed_text", content)[:8000],
             "summary": result.get("summary", ""),
             "final_summary": result.get("final_summary", ""),
+            "analysis": result,
             "level": result.get("level", "unknown"),
         }
         self.store.observe(
@@ -578,12 +596,24 @@ class IntelligenceCacheMixin:
                 and result["fact_check"].get("status") == "completed"
                 and all(item["status"] in {"not_listed", "flagged"} for item in result["links"])
                 and all(item["status"] == "ok" for item in result["addresses"])
+                and result.get("search_check", {}).get("status") in {"completed", "no_results", "no_entities", "disabled", "not_configured"}
+                and result.get('account_check',{}).get('status') in {'completed','no_results','no_accounts','not_configured'}
             )
-            ttl = 900 if result["links"] or result["addresses"] else 3600
+            ttl = 900 if result["links"] or result["addresses"] or result.get("search_check", {}).get("queries") else 3600
             now = self.store.clock()
             expiry = now + ttl
+            account_until = result.get('account_check',{}).get('cache',{}).get('expires_at')
+            if account_until:
+                expiry = min(expiry,datetime.fromisoformat(account_until).timestamp())
             for item in [*result["links"], *result["addresses"]]:
                 until = item.get("cache", {}).get("expires_at")
+                if until:
+                    expiry = min(expiry, datetime.fromisoformat(until).timestamp())
+            until = result.get("search_check", {}).get("cache", {}).get("expires_at")
+            if until:
+                expiry = min(expiry, datetime.fromisoformat(until).timestamp())
+            for notice in result.get('repost_check', {}).get('evidence', []):
+                until = notice.get('cache', {}).get('expires_at')
                 if until:
                     expiry = min(expiry, datetime.fromisoformat(until).timestamp())
             result["cache"] = {

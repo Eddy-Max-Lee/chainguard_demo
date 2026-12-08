@@ -2133,6 +2133,27 @@ select:hover {
 .image-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 #image-ocr-text { width: 100%; margin-top: 8px; min-height: 120px; }
 #image-ocr-status:empty { display: none; }
+.name-evidence {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.name-evidence h4,
+.name-evidence p {
+  margin: 4px 0;
+}
+.name-evidence blockquote {
+  margin: 8px 0 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid #aaa;
+}
+#search-queries,
+#search-findings,
+#search-time {
+  overflow-wrap: anywhere;
+}
 
 
 /* Integrated text and image composer. */
@@ -2149,3 +2170,17 @@ select:hover {
 .post-composer .image-actions{margin:0;flex:1;min-width:180px}
 .signal .signal-content{min-width:0}
 .signal .signal-content strong{display:block;overflow-wrap:anywhere;line-height:1.6}
+#input-evidence-body pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  padding: 10px;
+  background: var(--bg, #faf8f2);
+  border-radius: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* Public compliance navigation */
+.site-footer .legal-links { display:flex; flex-wrap:wrap; gap:12px 20px; font-size:13px; }
+.site-footer .legal-links a { display:inline-flex; align-items:center; min-height:44px; text-underline-offset:4px; }

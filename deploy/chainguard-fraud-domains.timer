@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily sync of Taiwan government fraud-domain lists
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

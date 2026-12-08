@@ -40,27 +40,40 @@ ChainGuard 是金融與 Web3 詐騙風險初篩 MVP。使用者在 Threads 標�
 
 ## 圖片文字辨識（OCR）
 
-網站可上傳或在內容欄貼上單張 PNG、JPEG、WebP 靜態圖片（4 MiB、六百萬像素內），勾同意後按「辨識圖片文字」。辨識文字會加入可編輯內容欄，**請逐字核對錢包、帳號、數字，再按「開始查核」**；不會自動送出分析。文字放不下時提供可複製的辨識內容，截短會標明。
+網站可上傳或在內容欄貼上單張 PNG、JPEG、WebP 靜態圖片（4 MiB、六百萬像素內）。勾同意後按「開始審查」，自動完成圖片 OCR 並與輸入文字合併分析；亦支援僅圖片。查核結果提供預設收合的「本次查核輸入」，可查看原始文字、附加圖片張數、辨識狀態、OCR文字與實際分析內容。圖片納入紀錄由同一會話的伺服器 OCR 回條產生，原圖不進入結果或報告。請逐字核對辨識出的錢包、帳號與數字。辨識失敗、截短或整合超過8,000字時停止分析，提示拆圖／縮短，不默默略過圖片。
 
-OCR 使用本機 Tesseract 的繁中／簡中／英文模型，不需新增 API key，原圖不寫入案件或知識庫。僅辨識文字快取24小時，真正送出的查核文字仍依七天保存政策。Nginx 圖片端點關閉 request buffering，避免原圖請求寫入代理暫存檔；其他 API 保留32KB限制。
+圖片僅在取得且通過格式／大小驗證後送至 Agicto 的 `doubao-seed-2-0-mini-260428` 辨識，關閉思考並限制輸出。純文字不呼叫圖片模型，不使用 GPT-4.1 nano。沿用伺服器 Agicto 憑證，文字模型設定不變；原圖與簽名 CDN 網址不寫入案件或知識庫，供應商依其政策處理。辨識文字快取 24 小時，查核文字依七天保存政策。失敗不切換其他付費圖片模型。
 
-Threads 機器人會嘗試取得原文的 `media_url`／輪播 `children`，最多辨識三張可存取圖片，將文字與原文一起查核。只從官方API提供的 Meta CDN HTTPS 圖片讀取，不繞過私人帳號或權限。拿不到圖片、未支援格式或圖片過長會明示缺口；輪播文字按圖片分配分析額度，不把未涵蓋部分說成完整查核。公開案件可接續 OCR 摘要與原文。
+Threads 機器人會嘗試取得原文的 `media_url`／輪播 `children`，最多辨識三張可存取圖片。網站只貼公開 Threads 連結時，會嘗試讀取 `og:image` 預覽圖；預覽可能裁切，不代表已取得完整原始附件或所有輪播圖片，結果明示限制。下載僅限 Meta CDN HTTPS 圖片，保留重新導向、大小與格式限制，不繞過私人帳號或 API 權限。
 
-這是文字辨識，不是圖片真偽鑑定、QR碼解碼、網站截圖服務或影片分析。只貼 Threads 網址到網站，仍不保證可讀取原貼文圖片；可直接上傳或貼上截圖。模糊文字與 `0/O`、`1/l` 等字元可能辨識錯誤。
+這是文字辨識，不是圖片真偽鑑定、QR碼解碼或影片分析；模糊文字與地址須核對原圖。拿不到圖片會顯示缺口，可直接上傳截圖。
 
-本機／部署依賴：
-
-```sh
-sudo apt-get install tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-chi-sim
-python -m pip install -e .
-tesseract --list-langs
-```
-
-需包含 `chi_tra`、`chi_sim`、`eng`；`GET /chainguard/api/health` 的 `ocr_available` 表示本機辨識可用。`POST /chainguard/api/ocr` 接受 `{ "image": "data:image/png;base64,...", "consent": true }`，需要同源會話；單次辨識限流且只允許一個並行工作。更新 Nginx 時使用本專案的 [locations](deploy/chainguard-locations.conf) 與 [limits](deploy/chainguard-limits.conf)，圖片端點限制6MB，勿直接套用文字端點32KB。
+`GET /chainguard/api/health` 的 `ocr_available` 表示已設定供應商憑證，不代表已即時測通供應商；`ocr_engine` 顯示圖片模型。`POST /chainguard/api/ocr` 接受 `{ "image": "data:image/png;base64,...", "consent": true }`，需要同源會話。圖片限 4 MiB、六百萬像素，辨識限流且只允許一個並行工作。Nginx 圖片端點應使用專案的 [locations](deploy/chainguard-locations.conf) 與 [limits](deploy/chainguard-limits.conf)，維持 6 MB 上限與關閉 request buffering。原有本機 Tesseract 類別保留供離線測試，正式網站與 bot 使用豆包圖片模型。
 
 圖片OCR的 [驗收與真實辨識紀錄](aidlc/spaces/default/intents/261206-chainguard-mvp/image-ocr-20261207/acceptance.md) 包含合成測試圖片、公開上傳與已知限制。
 
+## 台灣涉詐網址清單
+
+網址查核除了 GoPlus，也比對三份政府開放資料（政府資料開放授權條款第1版，不需 API key）：165 遭停止解析涉詐網站（[176455](https://data.gov.tw/dataset/176455)）、165 假投資（博弈）網站（[160055](https://data.gov.tw/dataset/160055)）、數發部聲請停止解析詐騙網域（[165027](https://data.gov.tw/dataset/165027)）。
+
+- `python -m sentinel.fraud_domains sync` 下載後整理成本機 SQLite（預設放在 `ANALYSIS_DB_PATH` 同目錄的 `fraud_domains.sqlite3`）；查詢只讀本機檔，不連網。部署用 [timer](deploy/chainguard-fraud-domains.timer) 每日同步一次。某份來源下載失敗或筆數掉一半以上時，會沿用上次的資料，不會清空。
+- 比對主網域與子網域（清單有 `abc.com`，`www.abc.com`、`app.abc.com` 都會命中）。Google Play、LINE、S3 等共用平台只比對完整路徑；`gov.tw`、`edu.tw` 永不依網域標記。
+- 貼文中沒寫 `https://` 的網域（含 `abc點com`、`abc[.]com`、`abc dot com`）也會辨識，與明文網址共用 GoPlus 三筆額度，超過的只比對本機清單。LLM 另會還原變形寫法，但結果的每個字元都必須出現在原文中才會採用；這類網域只比對本機清單，不送外部供應商。
+- 命中清單只代表該網域曾遭通報或停止解析，不是對個人的犯罪認定；清單網站多半已無法開啟，主要用途是辨識貼文提到的網域與換域名的仿冒站。`python -m sentinel.fraud_domains status`／`lookup <網址>` 可檢查同步狀態與單筆結果。
+
 ## 手冊版介面與社群查帳號
+
+### 上下文名稱與自動搜尋
+
+公開社群帳號另外輸出為 `account_entities`（帳號、平台、顯示名稱、文中角色、原文證據），再以帳號本身自動檢索，回傳 `account_check`。每次最多搜尋兩個帳號／三組查詢；未搜尋的候選明確標示。冒用或涉詐關聯的來源指稱必須附含目標帳號的逐字摘要證據；相同帳號名稱跨平台不直接當成同一身分。畫面與報告保留查詢字詞、來源、判讀及未確認事項。沒有結果不代表帳號真實或沒有涉詐；此流程不依賴預先登錄特定帳號。
+
+貼文分析會由現有 LLM 依上下文擷取最多八個交易所候選、機構、人物、專案、代幣、產品或活動名稱，附原文字串、引用片段與原文描述。候選正式名稱是模型建議，不代表身分已確認；未知或疑似虛構的交易所也可依原文語境辨識。
+
+設定伺服器 `TAVILY_API_KEY` 後預設啟用自動搜尋，`AI_SEARCH_ENABLED=false` 可關閉。每篇最多三組查詢、每組五筆來源；優先查交易所、專案與計畫。使用精確名稱與 advanced 搜尋，剩餘額度補查交易所出金／詐騙警示，過濾未提及該名稱的結果。搜尋只傳通過驗證的名稱及固定搜尋字詞，電話、銀行帳號、LINE ID、社群帳號及錢包等直接識別資訊不作為名稱搜尋。既有 GoPlus 識別碼查詢維持原流程。
+
+分析 API 新增 `named_entities` 與 `search_check`；「詳細查核與資料來源」及下載報告顯示原文證據、查詢、摘要、來源與時間，公開 Threads 案件快照也保留這些欄位。AI 整理只接受搜尋實際回傳的來源 ID，並保留各查詢的來源片段。完成的搜尋快取十五分鐘；失敗不當成完成查證。`sources_only` 表示來源已取得、AI 整理未完成，`partial` 表示部分搜尋失敗。
+
+目前依據是搜尋摘要，未全文閱讀來源；同名命中不代表同一機構、帳號或主張真實，也不直接改寫風險評分。未設定模型或 API、限流、逾時、無結果會標示缺口。API 介面依 [Tavily 官方文件](https://docs.tavily.com/documentation/api-reference/endpoint/search)。
 
 公開網站已移植新版米白／橄欖綠手冊介面、Open Peeps 插圖與 Google Fonts 的 Noto Serif TC。風險摘要、手法階段與行動建議直接呈現；原有事實查核、綜合總結、快取及供應商查詢時間，保留在預設收合的「詳細查核與資料來源」。Threads 案件與公私對話來源照常延續。
 
@@ -328,6 +341,7 @@ sudo systemctl enable --now chainguard-public chainguard-threads
 | GoPlus | `GO_PLUS_LAB_API_KEY`、`GO_PLUS_LAB_APP_SECRET` | [GoPlus API Keys](https://console.gopluslabs.io/api-keys) |
 | Agicto／相容模型服務 | `AGICTO_API_KEY`、`AGICTO_BASE_URL`、`AGICTO_CHAT_MODEL`、`AGICTO_REASONING_EFFORT` | 自有服務供應商控制台；Base URL 與模型名稱須自行設定 |
 | 替代模型設定 | `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 未提供 Agicto 設定時使用；相容 OpenAI Chat Completions |
+| 名稱搜尋 | `TAVILY_API_KEY`、`AI_SEARCH_ENABLED` | [Tavily](https://tavily.com/)；金鑰只在伺服器使用，已設定時預設啟用 |
 | BNB RPC | `BNB_RPC_URL` | 自選 BNB Chain RPC，僅讀取鏈 ID、區塊、餘額與交易數 |
 | 執行與額度 | `ANALYSIS_DB_PATH`、`COMMUNITY_DB_PATH`、`HANDOFF_DB_PATH`、`THREADS_DAILY_REPLY_LIMIT`、`PUBLIC_DAILY_AI_LIMIT`、`PUBLIC_COOKIE_PATH`、`DEMO_ALLOWED_HOSTS` | 依部署配置；不是使用者登入或角色權限 |
 
@@ -342,11 +356,11 @@ sudo systemctl enable --now chainguard-public chainguard-threads
 | 網站私人會話 | 記憶體隔離，一小時後失效，每分鐘清理；重啟會清除，可自行下載／清除 |
 | Worker 去重紀錄 | 私有 SQLite，保存提及、作者、提問、發布狀態與案件識別碼；重啟保留 |
 | 出金 Sandbox | 獨立案件庫與簽章金鑰；不由公開網站 API 暴露 |
-| 外部供應商 | 文字交給設定的模型服務，網址／地址交給 GoPlus；各供應商依自身政策處理 |
+| 外部供應商 | 文字交給設定的模型服務，圖片交給 Agicto 豆包模型，網址／地址交給 GoPlus；各供應商依自身政策處理 |
 
 查詢失敗保留「未取得」，不推論為安全。原文包含指令時視為資料；AI 不可取代人工複核。法律回答採一般求助資訊與官方來源，不捏造法條、期限或保證追回；情緒支持不能取代心理專業與緊急服務。
 
-目前不提供圖片內容分析、私人帳號／完整第三方留言讀取、一般使用者無限制存取或真實出金。公開服務預設每日 200 次 AI 互動、每 IP 每小時 40 次工作請求、3 筆同時處理；單程序展示額度重啟會歸零。
+目前不提供圖片真偽鑑定、私人帳號／完整第三方留言讀取、一般使用者無限制存取或真實出金。公開服務預設每日 200 次 AI 互動、每 IP 每小時 40 次工作請求、3 筆同時處理；單程序展示額度重啟會歸零。
 
 ## 驗證指令
 
@@ -388,3 +402,14 @@ docs/evidence/           # 合成收據與展示公鑰
 ```
 
 產品原始規劃見 [HackMD](https://hackmd.io/@bGiLObk4R3SjMoT0EAUAyA/SydIgofeQg)；測試、部署與決策紀錄位於 [`aidlc/`](aidlc/spaces/default/intents/261206-chainguard-mvp/)。
+
+
+### 密碼管理後台
+
+公開站服務提供 `/chainguard/admin`（尾斜線亦可），初始管理密碼依本次設定為 `ntpu_12`。可透過服務環境變數 `CHAINGUARD_ADMIN_PASSWORD` 覆寫；變更後重啟 `chainguard-public`。密碼由伺服器驗證，不會放入前端資產。登入以 HttpOnly、SameSite=Strict Cookie 維持八小時；正式網域使用 Secure Cookie，登出會立即撤銷會話。服務重啟亦會清除管理會話。登入每個來源每小時限十次。
+
+後台直接讀取 `ANALYSIS_DB_PATH`：提供最近 200 筆辨識任務、原文／來源搜尋、風險與異常篩選、八個證據檢視步驟、手動查核，以及帳號、錢包、網址、網域與頻道的關聯圖譜。圖譜可搜尋、篩選共同指標及歷史風險標記，並從節點返回來源辨識任務。所有 `/api/admin/*` 資料與查核端點都要求有效登入；寫入操作沿用同源驗證。
+
+新增查核沿用現有情報服務，將實際結果保存在原有七天保留期內，包含未能快取的部分失敗結果。舊紀錄未留存的工具輸出、耗時及風險分數不會補造。圖譜只連接具公開貼文作者來源的共同指標；純手動文字不會被推定為某個帳號的貼文。圖譜讀取不會呼叫外部服務。
+
+驗證：`.venv/bin/pytest tests/test_admin.py -q`；瀏覽器整合測試使用獨立暫存資料庫：`cd frontend && npx playwright test -c playwright.admin.config.js`。

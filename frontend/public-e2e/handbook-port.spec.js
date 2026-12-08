@@ -24,6 +24,9 @@ const basic = {
   case_id: "private-ticket",
 };
 async function open(page, data = basic) {
+  // Evidence behavior tests should not wait on external font network requests.
+  await page.route('https://fonts.googleapis.com/**', r => r.fulfill({contentType:'text/css', body:''}));
+  await page.route('https://fonts.gstatic.com/**', r => r.abort());
   await page.route("**/api/session", (r) =>
     r.fulfill({
       json:
@@ -35,6 +38,88 @@ async function open(page, data = basic) {
   await page.goto(site);
   await expect(page.locator("#check-button")).toBeEnabled();
 }
+test("context names, linked search evidence and report preserve literal text", async ({
+  page,
+}) => {
+  const hostile = '<img src=x onerror="window.injected=1">';
+  await open(page, {
+    ...basic,
+    named_entities: [
+      {
+        id: "e1",
+        type: "exchange",
+        mention: "星河交易所",
+        canonical_name: "候選名稱",
+        quote: "原文稱星河交易所可出金",
+        context_role: "原文稱為交易所",
+      },
+    ],
+    search_check: {
+      status: "completed",
+      provider: "Tavily",
+      checked_at: "2026-12-07T12:00:00+00:00",
+      notice: "僅依搜尋摘要，身分尚未確認。",
+      queries: [
+        { entity_id: "e1", query: "星河交易所 交易所 官方 公告", status: "ok" },
+      ],
+      findings: [{ entity_id: "e1", summary: hostile, source_ids: ["s1"] }],
+      sources: [
+        {
+          id: "s1",
+          title: "搜尋來源",
+          url: "https://example.com/evidence",
+          content: "來源摘要",
+        },
+      ],
+    },
+  });
+  await expect(page.locator("#analysis-details")).not.toHaveAttribute("open", "");
+  await expect(page.locator("#names-section")).toBeVisible();
+  await expect(page.locator("#search-findings")).toBeVisible();
+  await expect(page.locator("#named-entities")).toContainText("星河交易所");
+  await expect(page.locator("#named-entities")).toContainText("候選名稱");
+  await expect(page.locator("#search-findings")).toContainText(hostile);
+  await expect(page.locator("#search-findings img")).toHaveCount(0);
+  await page.locator("#search-source-details summary").click();
+  await expect(page.locator("#search-sources a")).toHaveAttribute(
+    "href",
+    "https://example.com/evidence",
+  );
+  const text = await page.evaluate(() => buildReport().text);
+  expect(text).toContain("星河交易所");
+  expect(text).toContain("https://example.com/evidence");
+  expect(text).toContain("2026-12-07T12:00:00+00:00");
+  await page.setViewportSize({ width: 375, height: 900 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+test('author notice is visible with source attribution and original statement', async ({page})=>{
+  await open(page,{...basic,repost_check:{status:'author_notice',source_author:'@andregodoy251',claimed_author:'@megstock2023',author_source:'post_url',
+    notice:'原作者已公開點名此帳號；引用原作者聲明，非警方認定。',
+    evidence:[{url:'https://www.threads.com/@megstock2023/post/Dgo57I4GFiv',quote:'目前發現的假帳號：@andregodoy251',checked_at:'2026-12-07'}]}});
+  await expect(page.locator('#repost-section')).toBeVisible();
+  await expect(page.locator('#repost-accounts')).toContainText('@andregodoy251');
+  await expect(page.locator('#repost-status')).toContainText('原作者');
+  await expect(page.locator('#repost-evidence a')).toHaveAttribute('href','https://www.threads.com/@megstock2023/post/Dgo57I4GFiv');
+  expect(await page.evaluate(()=>buildReport().text)).toContain('Dgo57I4GFiv');
+});
+test('structured accounts and retrieval conclusions show roles and literal evidence',async({page})=>{
+  await open(page,{...basic,account_entities:[
+    {id:'a1',handle:'test_writer',platform:'threads',display_name:'',role:'source_author',quote:'@test_writer',origin:'source_url'},
+    {id:'a2',handle:'quoted_creator',platform:'unknown',display_name:'',role:'quoted_author',quote:'quoted_creator',origin:'text_candidate'}],
+    account_check:{status:'completed',notice:'依實際帳號檢索，未命中不代表安全。',queries:[{query:'"test_writer" 冒用 詐騙'}],
+      assessments:[{account_id:'a1',verdict:'impersonation_reported',summary:'原作者公開提出冒用指稱。',evidence:[{source_id:'s1',quote:'@test_writer 冒用本人身分'}]}],
+      sources:[{id:'s1',title:'作者聲明',url:'https://example.com/statement',content:'@test_writer 冒用本人身分'}]}});
+  await expect(page.locator('#account-research-section')).toBeVisible();
+  await expect(page.locator('#account-entities')).toContainText('@test_writer');
+  await expect(page.locator('#account-entities')).toContainText('被引用／原作者');
+  await expect(page.locator('#account-assessments')).toContainText('來源有冒用指稱');
+  await expect(page.locator('#account-assessments')).toContainText('@test_writer 冒用本人身分');
+  expect(await page.evaluate(()=>buildReport().text)).toContain('https://example.com/statement');
+});
 for (const width of [1280, 375])
   test.describe(`handbook ${width}`, () => {
     test.use({ viewport: { width, height: 900 } });
