@@ -37,7 +37,7 @@ async function open(page, data = basic) {
 }
 for (const width of [1280, 375])
   test.describe(`handbook ${width}`, () => {
-    test.use({ viewport: { width, height: 900 } });
+    test.use({ viewport: { width, height: 900 }, screen: { width, height: 900 }, deviceScaleFactor: width < 768 ? 3 : 1, isMobile: width < 768, hasTouch: width < 768 });
     test("keeps exact handbook art and collapses complete evidence", async ({
       page,
     }) => {

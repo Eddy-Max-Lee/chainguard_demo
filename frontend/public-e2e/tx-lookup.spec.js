@@ -111,7 +111,13 @@ for (const failNewSession of [false, true]) {
 
 for (const width of [375, 390, 1280]) {
   test.describe(`交易證據 ${width}px`, () => {
-    test.use({ viewport: { width, height: 900 }, isMobile: width < 768, hasTouch: width < 768 });
+    test.use({
+      viewport: { width, height: 900 },
+      screen: { width, height: 900 },
+      deviceScaleFactor: width < 768 ? 3 : 1,
+      isMobile: width < 768,
+      hasTouch: width < 768,
+    });
     test('完整交易編號與地址可閱讀且頁面不橫向溢出', async ({ page }) => {
       await lookup(page);
       const values = page.locator('#tx-result dd');

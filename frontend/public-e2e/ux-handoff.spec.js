@@ -73,7 +73,8 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     else await expect(page.locator('#stage-section')).toBeHidden();
     await expect(page.locator('#urgent')).toBeHidden();
     if(scenario.name==='romance stage 1') {
-      await expect(page.locator('.romance-signs li')).toHaveCount(6);
+      await expect(page.locator('.romance-signs li')).toHaveCount(7);
+      await expect(page.locator('.romance-signs')).toContainText('常傳自拍或生活照');
       await expect(page.locator('#stage-now')).toContainText('可能');
     }
   });
