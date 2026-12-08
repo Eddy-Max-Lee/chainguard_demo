@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .community import CommunityStore, normalize_entity
@@ -25,6 +25,13 @@ from .handoffs import HandoffStore
 from .localization import localize_analysis, localize_reply
 from .ocr import ImageOCR
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
+from .tx_lookup import (
+    DEFAULT_BNB_RPC,
+    BNBTransactionReader,
+    ChainUnavailable,
+    InvalidTxID,
+    TransactionNotFound,
+)
 
 COOKIE = "__Secure-cg_session"
 
@@ -64,6 +71,11 @@ class LookupInput(BaseModel):
     type: Literal["line", "social", "phone", "bank", "wallet", "url"] | None = None
 
 
+class TxLookupInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    txid: str = Field(max_length=256)
+
+
 class ReportInput(BaseModel):
     accounts: list[EntityInput] = Field(min_length=1, max_length=20)
     case_id: str = Field(min_length=1, max_length=100)
@@ -83,7 +95,7 @@ class ContinueInput(BaseModel):
     case_id: str = Field(min_length=1, max_length=100)
 
 
-def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None, image_ocr=None):
+def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None, image_ocr=None, tx_reader=None):
     if config is None:
         # systemd reads EnvironmentFile as root. The unprivileged service never reads .env itself.
         config = dict(os.environ) if os.environ.get("AGICTO_API_KEY") else settings()
@@ -138,8 +150,11 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     ocr_capacity = threading.BoundedSemaphore(1)
     app.state.community = community
     lookup_capacity = threading.BoundedSemaphore(3)
+    app.state.lookup_capacity = lookup_capacity
     app.state.intelligence = intelligence
     app.state.sessions = sessions
+    tx_reader = tx_reader or BNBTransactionReader(config.get("BNB_RPC_URL") or DEFAULT_BNB_RPC)
+    app.state.tx_reader = tx_reader
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -373,6 +388,24 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 lookup_capacity.release()
         except ValueError as error:
             raise HTTPException(422, "請確認單一帳號的類型及格式；不接受私人網址") from error
+
+    @app.post("/api/tx/lookup")
+    def lookup_transaction(request: Request, body: TxLookupInput):
+        with lock:
+            current(request)
+            rate(request, 40, "lookup")
+        if not lookup_capacity.acquire(blocking=False):
+            raise HTTPException(429, "目前查詢較多，請稍後重試")
+        try:
+            return tx_reader.lookup(body.txid)
+        except InvalidTxID as error:
+            raise HTTPException(422, "請輸入 0x 開頭、共 66 字元的 BNB Chain 交易編號") from error
+        except TransactionNotFound as error:
+            raise HTTPException(404, "目前在 BNB Chain 查無這筆交易；請核對鏈別與交易編號") from error
+        except ChainUnavailable as error:
+            raise HTTPException(503, "鏈上服務暫不可用，請稍後再試") from error
+        finally:
+            lookup_capacity.release()
 
     @app.post("/api/report")
     def report_entity(request: Request, body: ReportInput):
