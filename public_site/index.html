@@ -171,19 +171,6 @@
               </ol>
             </div>
 
-            <section id="tx-lookup" class="result-block next-step" aria-labelledby="tx-title">
-              <h3 id="tx-title">已經轉出加密貨幣？查證交易編號</h3>
-              <p>貼上 BNB Chain 的交易編號（TxID），核對鏈上交易與執行狀態。這不能判斷收款方是否安全，也不能保證追回款項。</p>
-              <form id="tx-form" novalidate>
-                <label for="tx-input">BNB Chain 交易編號（TxID）</label>
-                <input id="tx-input" data-testid="txid-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="0x 開頭，共 66 字元" maxlength="256" />
-                <p id="tx-error" class="form-error" role="alert" hidden></p>
-                <button id="tx-button" data-testid="txid-submit" type="submit" class="btn btn-primary">查證交易</button>
-              </form>
-              <p id="tx-status" role="status" hidden></p>
-              <div id="tx-result" data-testid="txid-result" role="status" hidden></div>
-            </section>
-
             <div id="result" hidden>
               <div class="risk-head">
                 <div id="result-badge" class="result-badge"></div>
@@ -266,7 +253,20 @@
                 </ol>
                 <ol id="steps-paid" class="next-steps" role="tabpanel" aria-labelledby="tab-paid" hidden>
                   <li><strong>馬上打 165 或到警察局報案</strong>越早報案，越有機會攔下款項。準備好轉帳紀錄、對方帳號或錢包地址。</li>
-                  <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。<a href="#tx-lookup" data-testid="txid-from-paid">可先查證 BNB Chain 交易編號</a></li>
+                  <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。
+                    <section id="tx-lookup" class="result-block" aria-labelledby="tx-title">
+                      <h3 id="tx-title">已經轉出加密貨幣？查證交易編號</h3>
+                      <p>貼上 BNB Chain 的交易編號（TxID），核對鏈上交易與執行狀態。這不能判斷收款方是否安全，也不能保證追回款項。</p>
+                      <form id="tx-form" novalidate>
+                        <label for="tx-input">BNB Chain 交易編號（TxID）</label>
+                        <input id="tx-input" data-testid="txid-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="0x 開頭，共 66 字元" maxlength="256" />
+                        <p id="tx-error" class="form-error" role="alert" hidden></p>
+                        <button id="tx-button" data-testid="txid-submit" type="submit" class="btn btn-primary">查證交易</button>
+                      </form>
+                      <p id="tx-status" role="status" hidden></p>
+                      <div id="tx-result" data-testid="txid-result" role="status" hidden></div>
+                    </section>
+                  </li>
                   <li><strong>不要再付任何錢</strong>「解凍費」「稅金」「保證金」付了也拿不回來。說能幫你追回款項的人，常常是第二次詐騙。</li>
                   <li><strong>下載查核報告，帶去報案</strong>報告裡有對方說過的話和網址查詢結果。</li>
                 </ol>

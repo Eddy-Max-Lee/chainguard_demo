@@ -2,6 +2,18 @@ import { test, expect } from '@playwright/test';
 
 const site = process.env.UX_BASE_URL || 'http://127.0.0.1:8779/';
 const txid = '0x' + 'ab'.repeat(32);
+const analysis = {
+  level: 'high',
+  title: '有明顯風險訊號',
+  summary: '請先停止付款並保留證據。',
+  mode: 'rules_fallback',
+  content_status: 'pasted_text',
+  analyzed_text: '虛構測試：出金前要求先繳稅。',
+  signals: [],
+  links: [],
+  addresses: [],
+  data_gaps: [],
+};
 const transaction = {
   chain: 'BNB Chain',
   txid,
@@ -23,7 +35,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-async function lookup(page, failNewSession = false) {
+async function open(page, failNewSession = false) {
   let sessions = 0;
   await page.route('**/api/session', route => {
     const method = route.request().method();
@@ -32,14 +44,44 @@ async function lookup(page, failNewSession = false) {
     }
     return route.fulfill({ json: method === 'GET' ? { analysis: null, messages: [] } : { ready: true } });
   });
+  await page.route('**/api/analyze', route => route.fulfill({ json: analysis }));
   await page.route('**/api/tx/lookup', route => route.fulfill({ json: transaction }));
   await page.goto(site);
-  await expect(page.locator('#tx-button')).toBeEnabled({ timeout: 15000 });
+  await expect(page.locator('#check-button')).toBeEnabled({ timeout: 15000 });
+}
+
+async function analyze(page) {
+  await page.locator('#post').fill(analysis.analyzed_text);
+  await page.locator('#consent').check();
+  await page.locator('#check-button').click();
+  await expect(page.locator('#result')).toBeVisible();
+}
+
+async function lookup(page, failNewSession = false) {
+  await open(page, failNewSession);
+  await analyze(page);
+  await page.locator('#tab-paid').click();
   await page.locator('#tx-input').fill(txid);
   await page.locator('#tx-button').click();
   await expect(page.locator('#tx-result')).toBeVisible();
   await expect(page.locator('#tx-result')).toContainText(txid);
 }
+
+test('交易輸入只在已付款分頁出現，緊急按鈕也能開啟', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#tx-lookup')).toBeHidden();
+  await analyze(page);
+  await expect(page.locator('#tab-unpaid')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#tx-lookup')).toBeHidden();
+  await page.locator('#tab-paid').click();
+  await expect(page.locator('#steps-paid #tx-input')).toBeVisible();
+  await expect(page.locator('#next-step #tx-lookup')).toBeVisible();
+  await page.locator('#tab-unpaid').click();
+  await expect(page.locator('#tx-lookup')).toBeHidden();
+  await page.locator('#urgent-paid').click();
+  await expect(page.locator('#tab-paid')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#steps-paid #tx-input')).toBeVisible();
+});
 
 for (const failNewSession of [false, true]) {
   test(`清除交易資料，新會話${failNewSession ? '建立失敗也不保留舊資料' : '可繼續使用'}`, async ({ page }) => {
@@ -57,6 +99,8 @@ for (const failNewSession of [false, true]) {
     if (failNewSession) {
       await expect(page.locator('#notice')).toContainText('新會話暫時無法建立');
     } else {
+      await analyze(page);
+      await page.locator('#tab-paid').click();
       await page.locator('#tx-input').fill(txid);
       await page.locator('#tx-button').click();
       await expect(page.locator('#tx-result')).toBeVisible();
