@@ -72,6 +72,26 @@ a {
   outline: 3px solid #f0b429;
   outline-offset: 2px;
 }
+#tx-lookup,
+#tx-result {
+  min-width: 0;
+}
+#tx-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+#tx-result {
+  overflow-wrap: anywhere;
+}
+#tx-result dt {
+  font-weight: 600;
+}
+#tx-result dd {
+  min-width: 0;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
 [hidden] {
   display: none !important;
 }

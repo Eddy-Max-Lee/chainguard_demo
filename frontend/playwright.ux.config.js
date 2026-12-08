@@ -8,6 +8,7 @@ export default defineConfig({
     "**/handbook-port.spec.js",
     "**/ocr.spec.js",
     "**/composer.spec.js",
+    "**/tx-lookup.spec.js",
   ],
   workers: 1,
   timeout: 60000,

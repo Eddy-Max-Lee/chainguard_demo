@@ -1383,6 +1383,7 @@ $("appeal-status-form").addEventListener("submit", (e) => {
 function resetCommunity() {
   for (const id of [
     "lookup-input",
+    "tx-input",
     "appeal-text",
     "appeal-contact",
     "appeal-ticket",
@@ -1391,6 +1392,10 @@ function resetCommunity() {
   $("lookup-kind").value = "";
   $("lookup-type").hidden = true;
   $("lookup-result").hidden = true;
+  $("tx-result").replaceChildren();
+  $("tx-result").hidden = true;
+  $("tx-status").textContent = "";
+  $("tx-status").hidden = true;
   $("appeal-done").hidden = true;
   $("appeal-status-result").hidden = true;
   $("flag-consent").checked = false;
