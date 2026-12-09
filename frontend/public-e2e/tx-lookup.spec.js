@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs/promises';
 
 const site = process.env.UX_BASE_URL || 'http://127.0.0.1:8779/';
 const txid = '0x' + 'ab'.repeat(32);
@@ -60,27 +61,211 @@ async function analyze(page) {
 async function lookup(page, failNewSession = false) {
   await open(page, failNewSession);
   await analyze(page);
-  await page.locator('#tab-paid').click();
   await page.locator('#tx-input').fill(txid);
   await page.locator('#tx-button').click();
   await expect(page.locator('#tx-result')).toBeVisible();
   await expect(page.locator('#tx-result')).toContainText(txid);
 }
 
-test('交易輸入只在已付款分頁出現，緊急按鈕也能開啟', async ({ page }) => {
+async function imageFile(page, name, width, height, mimeType = 'image/png') {
+  const base64 = await page.evaluate(({ width, height, mimeType, transparent }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!transparent) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.fillStyle = '#254b38';
+    for (let y = 30; y < height; y += 100) ctx.fillRect(20, y, width - 40, 5);
+    return canvas.toDataURL(mimeType).split(',')[1];
+  }, { width, height, mimeType, transparent: name.includes('透明') });
+  return { name, mimeType, buffer: Buffer.from(base64, 'base64') };
+}
+
+test('開始查核後顯示報案資料，已付款第 4 點連到報案欄位', async ({ page }) => {
   await open(page);
-  await expect(page.locator('#tx-lookup')).toBeHidden();
+  await expect(page.locator('#tx-form')).toBeHidden();
+  await expect(page.locator('#police-report')).toBeHidden();
   await analyze(page);
+  await expect(page.locator('#tx-form')).toBeVisible();
+  await expect(page.locator('#police-report')).toBeVisible();
+  await expect(page.locator('#police-report input').first()).toHaveAttribute('id', 'tx-input');
+  await expect(page.getByText('已經轉出加密貨幣？查證交易編號')).toHaveCount(0);
+  expect(await page.evaluate(() => Boolean(
+    document.querySelector('#flag-section').compareDocumentPosition(document.querySelector('#police-report')) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ))).toBe(true);
+  await page.locator('#tx-input').fill(txid);
+  await page.locator('#tx-button').click();
+  await expect(page.locator('#tx-result')).toContainText(txid);
+  await expect(page.locator('#police-auto')).toHaveCount(0);
+  await expect(page.locator('#tx-result')).toContainText('0.5955 BNB');
+  await expect(page.locator('#police-payment')).toHaveValue(/0\.5955 BNB/);
+  await expect(page.locator('#police-recipient')).toHaveValue(transaction.to_address);
+  await expect(page.locator('#police-reference')).toHaveValue(txid);
+  await expect(page.locator('#police-when')).not.toHaveValue('');
   await expect(page.locator('#tab-unpaid')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#tx-lookup')).toBeHidden();
   await page.locator('#tab-paid').click();
-  await expect(page.locator('#steps-paid #tx-input')).toBeVisible();
-  await expect(page.locator('#next-step #tx-lookup')).toBeVisible();
+  await expect(page.locator('#steps-paid a[href="#tx-lookup"]')).toHaveCount(0);
+  await page.locator('#steps-paid a[href="#police-report"]').click();
+  await expect(page).toHaveURL(/#police-report$/);
   await page.locator('#tab-unpaid').click();
-  await expect(page.locator('#tx-lookup')).toBeHidden();
+  await expect(page.locator('#tx-form')).toBeVisible();
   await page.locator('#urgent-paid').click();
   await expect(page.locator('#tab-paid')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#steps-paid #tx-input')).toBeVisible();
+  await expect(page.locator('#tx-form')).toBeVisible();
+});
+
+test('更換 TxID 時清除先前自動帶入的鏈上資料', async ({ page }) => {
+  await lookup(page);
+  await page.locator('#tx-input').fill('0x' + 'cd'.repeat(32));
+  await expect(page.locator('#tx-result')).toBeHidden();
+  await expect(page.locator('#police-payment')).toHaveValue('');
+  await expect(page.locator('#police-recipient')).toHaveValue('');
+  await expect(page.locator('#police-reference')).toHaveValue('');
+  await expect(page.locator('#police-when')).toHaveValue('');
+});
+
+test('範例 TxID 一鍵填入，並清除先前交易資料', async ({ page }) => {
+  await lookup(page);
+  await page.locator('#tx-example').click();
+  await expect(page.locator('#tx-input')).toHaveValue('0x0cdafbade31be8d0ad1532fed6cfcf72533f68d462969881f9788ef74c3ace35');
+  await expect(page.locator('#tx-result')).toBeHidden();
+  await expect(page.locator('#police-payment')).toHaveValue('');
+});
+
+test('完成查核後只輸入 TxID 就能下載帶入鏈上資料的 PDF', async ({ page }) => {
+  await lookup(page);
+  await page.evaluate(() => {
+    const render = window.createReportPdf;
+    window.createReportPdf = text => {
+      window.__reportText = text;
+      return render(text);
+    };
+  });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#police-report [data-download]').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  const report = await page.evaluate(() => window.__reportText);
+  expect(report).toContain(txid);
+  expect(report).toContain('0.5955 BNB');
+  expect(report).toContain(transaction.to_address);
+  expect(report).toContain('鏈上自動帶入，待本人核對');
+  expect(report).toContain('報案人姓名：未填寫，請本人補充');
+});
+
+test('一般、長、橫向與透明圖片都可附入 PDF，長圖分頁不變形', async ({ page }) => {
+  await open(page);
+  await analyze(page);
+  const files = [
+    await imageFile(page, '對話.png', 900, 1400),
+    await imageFile(page, '長對話.png', 800, 5200),
+    await imageFile(page, '匯款橫圖.png', 1800, 600),
+    await imageFile(page, '透明截圖.webp', 600, 700, 'image/webp'),
+  ];
+  await expect(page.locator('#police-timeline')).toBeVisible();
+  await expect(page.locator('#evidence-files')).toBeVisible();
+  await page.locator('#evidence-files').setInputFiles(files);
+  await expect(page.locator('#evidence-list li')).toHaveCount(4);
+  await expect.poll(() => page.locator('#evidence-list img').evaluateAll(images =>
+    images.every(image => image.complete && image.naturalWidth > 0),
+  )).toBe(true);
+  await page.evaluate(() => {
+    const render = window.createReportPdf;
+    window.createReportPdf = (text, images) => {
+      window.__reportText = text;
+      window.__reportImageNames = images.map(image => image.name);
+      return render(text, images);
+    };
+  });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#police-report [data-download]').click(),
+  ]);
+  const bytes = await fs.readFile(await download.path());
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  const match = bytes.toString('latin1').match(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count (\d+)/);
+  expect(match).not.toBeNull();
+  expect(Number(match[1])).toBeGreaterThanOrEqual(5);
+  expect(Number(match[1])).toBeLessThanOrEqual(7);
+  expect(await page.evaluate(() => window.__reportImageNames)).toEqual(files.map(file => file.name));
+  expect(await page.evaluate(() => window.__reportText)).not.toContain('【原始證據清單】');
+  expect(await page.evaluate(() => window.__reportText)).not.toContain('長對話.png');
+  await page.getByRole('button', { name: '移除附件 長對話.png' }).click();
+  await expect(page.locator('#evidence-list li')).toHaveCount(3);
+});
+
+test('拒絕非圖片、損壞圖片、過大檔案，清除時移除附件', async ({ page }) => {
+  await open(page);
+  await analyze(page);
+  await page.locator('#evidence-files').setInputFiles({ name: 'wrong.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await expect(page.locator('#evidence-error')).toContainText('不是支援的圖片');
+  await expect(page.locator('#evidence-list li')).toHaveCount(0);
+  await page.locator('#evidence-files').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not png') });
+  await expect(page.locator('#evidence-error')).toContainText('無法讀取');
+  await page.locator('#evidence-files').setInputFiles({ name: 'huge.png', mimeType: 'image/png', buffer: Buffer.alloc(4 * 1024 * 1024 + 1) });
+  await expect(page.locator('#evidence-error')).toContainText('超過 4 MiB');
+  await page.locator('#evidence-files').setInputFiles(await imageFile(page, 'valid.png', 800, 1200));
+  await expect(page.locator('#evidence-list li')).toHaveCount(1);
+  await page.locator('#clear').click();
+  await page.locator('#clear-yes').click();
+  await expect(page.locator('#evidence-list li')).toHaveCount(0);
+});
+
+test('附件張數與解析度上限，下載後仍可調整附件', async ({ page }) => {
+  await open(page);
+  await analyze(page);
+  const small = await Promise.all(Array.from({ length: 7 }, (_, index) =>
+    imageFile(page, `截圖-${index + 1}.png`, 200, 200),
+  ));
+  await page.locator('#evidence-files').setInputFiles(small);
+  await expect(page.locator('#evidence-list li')).toHaveCount(6);
+  await expect(page.locator('#evidence-error')).toContainText('最多只能附上 6 張');
+  await page.getByRole('button', { name: '移除附件 截圖-1.png' }).click();
+  await expect(page.locator('#evidence-list li')).toHaveCount(5);
+  await page.locator('#evidence-files').setInputFiles(await imageFile(page, '超高解析度.png', 4000, 4000));
+  await expect(page.locator('#evidence-error')).toContainText('解析度過大');
+  await expect(page.locator('#evidence-list li')).toHaveCount(5);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#police-report [data-download]').click(),
+  ]);
+  const bytes = await fs.readFile(await download.path());
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  await expect(page.locator('#evidence-files')).toBeEnabled();
+});
+
+test('下載報案資料含自行填寫內容與已查證交易，且不聲稱完成報案', async ({ page }) => {
+  await lookup(page);
+  await page.evaluate(() => {
+    const render = window.createReportPdf;
+    window.createReportPdf = text => {
+      window.__reportText = text;
+      return render(text);
+    };
+  });
+  await page.locator('#police-channel').fill('LINE：example-id');
+  await page.locator('#police-payment').fill('交易所提領 0.5955 BNB');
+  await page.locator('#police-timeline').fill('12 月 8 日對方要求轉帳，之後無法聯繫。');
+  await expect(page.locator('#police-evidence')).toBeVisible();
+  await page.locator('#police-evidence').fill('LINE 對話截圖、交易所提領頁面');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#police-report [data-download]').click(),
+  ]);
+  const bytes = await fs.readFile(await download.path());
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  const content = await page.evaluate(() => window.__reportText);
+  expect(content).toContain('LINE：example-id');
+  expect(content).toContain('交易所提領 0.5955 BNB');
+  expect(content).toContain(txid);
+  expect(content).toContain('鏈上執行成功');
+  expect(content).toContain('非警察機關正式筆錄');
+  expect(content).toContain('LINE 對話截圖、交易所提領頁面');
 });
 
 for (const failNewSession of [false, true]) {
@@ -99,8 +284,8 @@ for (const failNewSession of [false, true]) {
     if (failNewSession) {
       await expect(page.locator('#notice')).toContainText('新會話暫時無法建立');
     } else {
+      await expect(page.locator('#police-report')).toBeHidden();
       await analyze(page);
-      await page.locator('#tab-paid').click();
       await page.locator('#tx-input').fill(txid);
       await page.locator('#tx-button').click();
       await expect(page.locator('#tx-result')).toBeVisible();

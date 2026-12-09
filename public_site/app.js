@@ -4,7 +4,13 @@ const base = new URL("./api/", window.location.href);
 let activeMode = "emotional",
   busy = false,
   analysis = null,
-  transcript = [];
+  transcript = [],
+  verifiedTx = null,
+  autoFilledPolice = {},
+  evidenceImages = [],
+  reportRendering = false,
+  evidencePending = Promise.resolve(),
+  evidenceGeneration = 0;
 const example =
   "【防詐 Demo｜純屬虛構】\nAI 量化套利，每日穩定收益 3%，保證獲利、本金安全！\n今天只剩最後 10 個名額，網路投資老師提供專屬收款地址，要求先繳稅才能出金。請保密，不要告訴親友。\n測試連結：https://example.com/demo-investment";
 
@@ -62,6 +68,7 @@ function setBusy(value, action) {
     "image-remove",
     "lookup-button",
     "tx-button",
+    "tx-example",
     "flag-button",
     "appeal-button",
     "appeal-status-button",
@@ -70,7 +77,7 @@ function setBusy(value, action) {
   $("lookup-button").textContent =
     value && action === "lookup" ? "查詢中…" : "查詢";
   $("tx-button").textContent =
-    value && action === "tx" ? "查證中…" : "查證交易";
+    value && action === "tx" ? "查證中…" : "查證並帶入";
   $("check-button").disabled = value;
   $("send").disabled = value;
   $("clear").disabled = value;
@@ -896,122 +903,192 @@ $("chat-form").addEventListener("submit", (e) => {
     $("chat-input").value = "";
   });
 });
-// 6 下載「人看得懂」的查核報告（純文字），可直接提供給 165 或銀行
+// 6 在瀏覽器製作報案資料 PDF；表單內容不送往伺服器。
 function buildReport() {
   const now = new Date();
   const time = now.toLocaleString("zh-TW", { hour12: false });
   const H = (t) => `\n【${t}】`;
-  const out = ["幣雷偵 CoinRadar 查核報告", `產生時間：${time}`];
-  const links = analysis
-    ? [...(analysis.links || []), ...(analysis.addresses || [])]
-    : [];
+  const out = [
+    "幣雷偵 CoinRadar | 報案資料整理",
+    `檔案產生時間：${time}`,
+    "使用者自行整理，非警察機關正式筆錄；送交前請核對內容。",
+  ];
 
-  // 1. 重點摘要：承辦人員或家人只看這段也能懂
-  out.push(H("重點摘要"));
-  if (analysis) {
-    const level = RISK_LEVELS[analysis.level] || RISK_LEVELS.unknown;
-    out.push(`・風險等級：${level.name}（${level.hint}）`);
-    if (analysis.cache)
-      out.push(
-        `・情報來源：${analysis.cache.hit ? "沿用先前結果" : "本次整理（部分情報可能沿用快取）"}；查核時間：${analysis.cache.checked_at || "未提供"}；有效至：${analysis.cache.expires_at || "僅供歷史紀錄"}`,
-      );
-    const stages = detectStages(analysis);
-    const last = stages.map((s) => s.hit).lastIndexOf(true);
-    if (last >= 0) {
-      const kind = stages[0].isRomance ? "，可能與感情＋投資詐騙手法相似" : "";
-      out.push(
-        `・可能階段：殺豬盤第 ${last + 1} 步「${stages[last].label}」${kind}（依內容推測，非認定）`,
-      );
-    }
-    const quotes = (analysis.signals || [])
-      .slice(0, 3)
-      .map((s) => `「${s.quote}」`);
-    if (quotes.length) out.push(`・關鍵話術：${quotes.join("、")}`);
-    if (links.length)
-      out.push(
-        `・涉及網址／地址：${links.map((l) => l.url || l.address).join("、")}`,
-      );
-    out.push(`・結論：${analysis.title || ""}。${analysis.summary || ""}`);
+  const field = (id) => $(id).value.trim() || "未填寫，請本人補充";
+  const sourcedField = (id) => {
+    const value = field(id);
+    return autoFilledPolice[id] === $(id).value && value !== "未填寫，請本人補充"
+      ? `${value}〔鏈上自動帶入，待本人核對〕`
+      : value;
+  };
+  out.push(
+    H("本人提供與鏈上帶入資料（請核對來源）"),
+    `報案人姓名：${field("police-name")}`,
+    `聯絡方式：${field("police-contact")}`,
+    `轉帳時間（若自動帶入為鏈上確認時間）：${sourcedField("police-when")}`,
+    `接觸管道與對方帳號：${field("police-channel")}`,
+    `付款方式、金額與幣別：${sourcedField("police-payment")}`,
+    `收款帳號、錢包地址或交易所：${sourcedField("police-recipient")}`,
+    `TxID、付款憑證或交易所序號：${sourcedField("police-reference")}`,
+    `事件經過：\n${field("police-timeline")}`,
+  );
+  const otherEvidence = $("police-evidence").value.trim();
+  if (otherEvidence) out.push(`其他證據或原始資料的位置：\n${otherEvidence}`);
+  const enteredTxid = $("tx-input").value.trim();
+  if (verifiedTx?.txid && verifiedTx.txid.toLowerCase() === enteredTxid.toLowerCase()) {
+    const tx = verifiedTx;
+    const status = {
+      success: "鏈上執行成功",
+      failed: "鏈上執行失敗",
+      unavailable: "收據尚未取得，無法判定",
+    }[tx.execution_status] || "狀態未取得";
+    out.push(
+      H("BNB Chain 鏈上查證（外部資料，非收款安全證明）"),
+      `TxID：${tx.txid}`,
+      `轉出地址：${tx.from_address || "未取得"}`,
+      `接收地址：${tx.to_address || "未取得"}`,
+      `交易 value：${tx.native_value_bnb} BNB（不含未解析的代幣轉帳）`,
+      `執行狀態：${status}`,
+      `區塊號碼：${tx.block_number ?? "未取得"}`,
+      `鏈上時間：${tx.block_time || "未取得"}`,
+      `查詢時間：${tx.checked_at || "未取得"}`,
+      `核對網址：https://bscscan.com/tx/${tx.txid}`,
+    );
+  } else if (/^0x[0-9a-fA-F]{64}$/.test(enteredTxid)) {
+    out.push(
+      H("BNB Chain 鏈上查證（外部資料，非收款安全證明）"),
+      `使用者提供的 TxID：${enteredTxid}（尚未完成鏈上查證）`,
+    );
   } else {
-    out.push("・這次還沒有查核結果。");
+    out.push(H("BNB Chain 鏈上查證（外部資料，非收款安全證明）"), "本次未提供已查證的 BNB Chain 交易。");
   }
 
-  // 2. 報案清單
   out.push(
     H("報案時請準備"),
-    "☐ 這份報告",
+    "☐ 本人身分證明文件與這份資料整理檔",
     "☐ 轉帳或交易紀錄（時間、金額、對方帳號）",
-    "☐ 若是加密貨幣：交易編號（TxID）、對方錢包地址、使用的交易所",
+    "☐ 若是加密貨幣：TxID 或交易所序號、雙方錢包地址、使用的交易所及提領紀錄",
     "☐ 和對方的完整對話截圖（包含對方的帳號頁面）",
-    "☐ 對方給的網址、App 名稱或群組名稱",
-    "撥打 165 反詐騙諮詢專線，或到最近的警察局報案。",
-  );
-
-  // 3. 詳細內容
-  if (analysis) {
-    out.push(H("詳細內容"));
-    const nums = ["一", "二", "三", "四"];
-    let n = 0;
-    if (analysis.signals?.length) {
-      out.push(`${nums[n++]}、值得注意的訊號`);
-      analysis.signals.forEach((s, i) =>
-        out.push(`  ${i + 1}. ${s.label}`, `     原文：「${s.quote}」`),
-      );
-    }
-    if (links.length) {
-      out.push(`${nums[n++]}、連結與地址查詢`);
-      links.forEach((l) => {
-        const flags = l.flags?.length
-          ? `命中風險標籤：${l.flags.join("、")}`
-          : l.status === "ok"
-            ? "未命中已知標籤（不代表安全）"
-            : "情報未取得";
-        out.push(
-          `  - ${l.url || l.address}（${l.provider || "GoPlus"}：${l.notice || flags}）`,
-        );
-      });
-    }
-    if (analysis.final_summary) out.push("綜合總結：", analysis.final_summary);
-    if (analysis.fact_check)
-      out.push(
-        "事實查核：",
-        analysis.fact_check.notice || analysis.fact_check.status || "",
-        analysis.fact_check.feedback || "",
-        ...(analysis.fact_check.sources || []).map((s) => s.url || ""),
-      );
-    out.push(
-      `${nums[n++]}、查核的原文`,
-      analysis.analyzed_text || "（未保留已查核的原文）",
-    );
-  }
-  if (transcript.length) {
-    out.push(H("聊天紀錄"));
-    transcript.forEach((m) =>
-      out.push(
-        `${m.source === "threads" ? (m.role === "user" ? "Threads 上的提問" : "幣雷偵 · Threads 公開回覆") : m.role === "user" ? "我" : "幣雷偵"}：${m.content}`,
-      ),
-    );
-  }
-  out.push(
-    "",
-    "說明：本報告為風險初篩與一般支持資訊，不是律師意見或犯罪認定。",
+    "☐ 對方給的網址、App 名稱、群組名稱及交易頁面截圖",
+    "☐ 核對本檔的時間、金額、地址、帳號與事件經過；保留未修改的原始資料",
+    "本 PDF 只附上你主動選取的圖片；原始截圖、付款憑證或裝置請另外攜帶。",
+    "請依承辦人員指示提供原始資料；產生本檔不等於完成報案。",
   );
   return { text: out.join("\n"), now };
 }
-function downloadReport() {
-  const { text, now } = buildReport();
-  const pad = (n) => String(n).padStart(2, "0");
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-  const url = URL.createObjectURL(
-    new Blob(["\ufeff" + text], { type: "text/plain;charset=utf-8" }),
-  );
-  const a = node("a");
-  a.href = url;
-  a.download = `幣雷偵查核報告-${stamp}.txt`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function renderEvidenceList() {
+  const list = $("evidence-list");
+  list.replaceChildren();
+  for (const item of evidenceImages) {
+    const row = node("li");
+    const preview = node("img");
+    preview.src = item.preview;
+    preview.alt = `附件預覽：${item.file.name}`;
+    const remove = node("button", "移除");
+    remove.type = "button";
+    remove.className = "btn btn-outline";
+    remove.setAttribute("aria-label", `移除附件 ${item.file.name}`);
+    remove.addEventListener("click", () => {
+      evidenceGeneration += 1;
+      evidenceImages = evidenceImages.filter(entry => entry !== item);
+      renderEvidenceList();
+    });
+    row.append(preview, node("span", item.file.name), remove);
+    list.append(row);
+  }
+}
+function clearEvidenceImages() {
+  evidenceGeneration += 1;
+  evidenceImages = [];
+  $("evidence-files").value = "";
+  $("evidence-error").hidden = true;
+  renderEvidenceList();
+}
+$("evidence-files").addEventListener("change", (event) => {
+  const error = $("evidence-error");
+  error.hidden = true;
+  const files = [...event.target.files];
+  event.target.value = "";
+  const generation = evidenceGeneration;
+  evidencePending = evidencePending.then(async () => {
+    for (const file of files) {
+      if (generation !== evidenceGeneration) break;
+      if (evidenceImages.length >= 6) {
+        error.textContent = "最多只能附上 6 張圖片。";
+        error.hidden = false;
+        break;
+      }
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 4 * 1024 * 1024 || !file.size) {
+        error.textContent = `${file.name} 不是支援的圖片，或超過 4 MiB。`;
+        error.hidden = false;
+        continue;
+      }
+      let pixels;
+      let preview;
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file);
+        pixels = bitmap.width * bitmap.height;
+        const currentPixels = evidenceImages.reduce((sum, item) => sum + item.pixels, 0);
+        if (!pixels || pixels > 12_000_000 || currentPixels + pixels > 36_000_000) {
+          error.textContent = `${file.name} 解析度過大，請改用較小的圖片。`;
+          error.hidden = false;
+          continue;
+        }
+        const thumbnail = document.createElement("canvas");
+        const scale = Math.min(1, 80 / bitmap.width, 80 / bitmap.height);
+        thumbnail.width = Math.max(1, Math.round(bitmap.width * scale));
+        thumbnail.height = Math.max(1, Math.round(bitmap.height * scale));
+        thumbnail.getContext("2d").drawImage(bitmap, 0, 0, thumbnail.width, thumbnail.height);
+        preview = thumbnail.toDataURL("image/png");
+      } catch {
+        error.textContent = `${file.name} 無法讀取，請換一張圖片。`;
+        error.hidden = false;
+        continue;
+      } finally {
+        bitmap?.close();
+      }
+      if (generation !== evidenceGeneration) break;
+      evidenceImages.push({ file, preview, pixels });
+    }
+    renderEvidenceList();
+  }).catch(() => {
+    error.textContent = "圖片處理失敗，請重新選取。";
+    error.hidden = false;
+  });
+});
+async function downloadReport() {
+  if (reportRendering) return;
+  reportRendering = true;
+  const generation = evidenceGeneration;
+  const buttons = [...document.querySelectorAll("[data-download]")];
+  buttons.forEach(button => { button.disabled = true; });
+  $("evidence-files").disabled = true;
+  const error = $("evidence-error");
+  error.hidden = true;
+  try {
+    await evidencePending;
+    const { text, now } = buildReport();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const pdf = await window.createReportPdf(text, evidenceImages.map(item => item.file));
+    if (generation !== evidenceGeneration) return;
+    const url = URL.createObjectURL(pdf);
+    const a = node("a");
+    a.href = url;
+    a.download = `幣雷偵報案資料整理-${stamp}.pdf`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    error.textContent = "PDF 製作失敗，請確認圖片可以開啟後再試一次。";
+    error.hidden = false;
+  } finally {
+    reportRendering = false;
+    buttons.forEach(button => { button.disabled = false; });
+    $("evidence-files").disabled = false;
+  }
 }
 document
   .querySelectorAll("[data-download]")
@@ -1327,7 +1404,35 @@ $("lookup-form").addEventListener("submit", (e) => {
 $("lookup-to-check").addEventListener("click", () =>
   setTimeout(() => $("post").focus(), 300),
 );
+function clearAutoTransaction() {
+  for (const [id, value] of Object.entries(autoFilledPolice)) {
+    if ($(id).value === value) $(id).value = "";
+  }
+  autoFilledPolice = {};
+  verifiedTx = null;
+}
+function fillReportFromTransaction(data) {
+  const fields = {
+    "police-payment": `BNB Chain 交易 value ${data.native_value_bnb} BNB（請核對是否為本人付款；不含代幣）`,
+    "police-recipient": data.to_address || "",
+    "police-reference": data.txid,
+  };
+  if (data.block_time) {
+    const date = new Date(data.block_time);
+    if (!Number.isNaN(date.getTime())) {
+      const pad = (value) => String(value).padStart(2, "0");
+      fields["police-when"] = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+  }
+  for (const [id, value] of Object.entries(fields)) {
+    if (value && !$(id).value) {
+      $(id).value = value;
+      autoFilledPolice[id] = value;
+    }
+  }
+}
 function renderTransaction(data) {
+  verifiedTx = data;
   const status = {
     success: "鏈上執行成功",
     failed: "鏈上執行失敗",
@@ -1367,11 +1472,27 @@ function renderTransaction(data) {
   }
   $("tx-result").replaceChildren(...children);
   $("tx-result").hidden = false;
+  fillReportFromTransaction(data);
 }
+$("tx-example").addEventListener("click", () => {
+  $("tx-input").value = "0x0cdafbade31be8d0ad1532fed6cfcf72533f68d462969881f9788ef74c3ace35";
+  $("tx-input").dispatchEvent(new Event("input", { bubbles: true }));
+  $("tx-error").hidden = true;
+  $("tx-input").focus();
+});
+$("tx-input").addEventListener("input", () => {
+  if (verifiedTx && $("tx-input").value.trim().toLowerCase() !== verifiedTx.txid.toLowerCase()) {
+    clearAutoTransaction();
+    $("tx-result").replaceChildren();
+    $("tx-result").hidden = true;
+  }
+});
 $("tx-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (busy) return;
   clearErrors();
+  clearAutoTransaction();
+  $("tx-result").replaceChildren();
   $("tx-result").hidden = true;
   const txid = $("tx-input").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(txid)) {
@@ -1440,6 +1561,8 @@ $("appeal-status-form").addEventListener("submit", (e) => {
   });
 });
 function resetCommunity() {
+  clearAutoTransaction();
+  clearEvidenceImages();
   for (const id of [
     "lookup-input",
     "tx-input",
@@ -1447,6 +1570,8 @@ function resetCommunity() {
     "appeal-contact",
     "appeal-ticket",
   ])
+    $(id).value = "";
+  for (const id of ["police-name", "police-contact", "police-when", "police-channel", "police-payment", "police-recipient", "police-reference", "police-timeline", "police-evidence"])
     $(id).value = "";
   $("lookup-kind").value = "";
   $("lookup-type").hidden = true;

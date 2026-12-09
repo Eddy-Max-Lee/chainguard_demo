@@ -48,16 +48,23 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     await expect(page.locator('#tab-unpaid')).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#tab-paid')).toHaveAttribute('aria-selected','true');
+    await page.evaluate(() => {
+      const render = window.createReportPdf;
+      window.createReportPdf = text => {
+        window.__reportText = text;
+        return render(text);
+      };
+    });
     const downloadPromise=page.waitForEvent('download');
     await page.locator('.report-button').click();
     const download=await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^幣雷偵查核報告-\d{8}-\d{4}\.txt$/);
+    expect(download.suggestedFilename()).toMatch(/^幣雷偵報案資料整理-\d{8}-\d{4}\.pdf$/);
     const bytes=await fs.readFile(await download.path());
-    expect([...bytes.subarray(0,3)]).toEqual([239,187,191]);
-    const text=bytes.toString('utf8');
-    expect(text.indexOf('【重點摘要】')).toBeLessThan(text.indexOf('【報案時請準備】'));
+    expect(bytes.subarray(0,5).toString()).toBe('%PDF-');
+    const text=await page.evaluate(() => window.__reportText);
+    expect(text.indexOf('【本人提供與鏈上帶入資料（請核對來源）】')).toBeLessThan(text.indexOf('【報案時請準備】'));
     expect(text).toContain('TxID');
-    expect(text).toContain(quote);
+    expect(text).not.toContain(quote);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     for(const id of ['post','chat-input']) expect(await page.locator('#'+id).evaluate(e=>parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
   });

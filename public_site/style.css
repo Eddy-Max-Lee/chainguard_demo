@@ -72,7 +72,6 @@ a {
   outline: 3px solid #f0b429;
   outline-offset: 2px;
 }
-#tx-lookup,
 #tx-result {
   min-width: 0;
 }
@@ -84,12 +83,18 @@ a {
 #tx-result {
   overflow-wrap: anywhere;
 }
+#tx-result dl {
+  display: grid;
+  grid-template-columns: minmax(92px, 0.35fr) minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 14px 0;
+}
 #tx-result dt {
   font-weight: 600;
 }
 #tx-result dd {
   min-width: 0;
-  margin: 0 0 12px;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 [hidden] {
@@ -1115,6 +1120,131 @@ select:hover {
   padding: 22px 24px;
   border-radius: var(--radius);
   background: var(--olive-block);
+}
+.tx-entry {
+  width: 100%;
+}
+.tx-entry label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.tx-entry #tx-input {
+  display: block;
+  margin-bottom: 6px;
+}
+.tx-entry #tx-example {
+  display: block;
+  margin-bottom: 12px;
+}
+.evidence-upload {
+  width: 100%;
+}
+.evidence-upload h4 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 18px;
+}
+.evidence-upload label {
+  display: block;
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+.evidence-upload input {
+  max-width: 100%;
+}
+.evidence-upload p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.evidence-upload ul {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.evidence-upload li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: #fff;
+}
+.evidence-upload img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  object-fit: contain;
+  background: #f7f7f3;
+}
+.evidence-upload li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evidence-upload li button {
+  flex: none;
+  margin-left: auto;
+}
+.evidence-note {
+  margin-top: 12px;
+}
+.evidence-note label {
+  margin-top: 0;
+}
+.evidence-note textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+  color: var(--ink);
+}
+.police-optional {
+  width: 100%;
+}
+.police-optional > h4 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+}
+.police-optional .police-fields {
+  margin-top: 14px;
+}
+.police-optional > .evidence-upload {
+  margin-top: 18px;
+}
+.police-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  width: 100%;
+}
+.police-fields label {
+  align-self: end;
+  font-weight: 600;
+}
+.police-fields input,
+.police-fields textarea {
+  grid-row: auto;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+  color: var(--ink);
+}
+.police-fields label:has(+ textarea),
+.police-fields textarea {
+  grid-column: 1 / -1;
 }
 .report-text p {
   margin-top: 4px;
@@ -2223,6 +2353,9 @@ select:hover {
     display: none;
   }
   .report-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .police-fields {
     grid-template-columns: minmax(0, 1fr);
   }
   .report-button {
