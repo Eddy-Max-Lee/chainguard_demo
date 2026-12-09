@@ -140,7 +140,7 @@ for (const width of [1280, 375])
     });
   });
 
-test("strict evidence, immutable report, Threads labels and preserved chat error", async ({
+test("strict evidence, police report scope, Threads labels and preserved chat error", async ({
   page,
 }) => {
   await page.route("**/api/session", (r) =>
@@ -170,14 +170,21 @@ test("strict evidence, immutable report, Threads labels and preserved chat error
   await expect(page.locator("#messages")).toContainText("Threads 上的提問");
   await expect(page.locator("#messages")).toContainText("Threads 公開回覆");
   await page.locator("#post").fill("尚未送出的草稿內容");
+  await page.evaluate(() => {
+    const render = window.createReportPdf;
+    window.createReportPdf = text => {
+      window.__reportText = text;
+      return render(text);
+    };
+  });
   const downloaded = page.waitForEvent("download");
   await page.locator(".report-button").click();
   const report = await downloaded;
-  const stream = await report.createReadStream();
-  let text = "";
-  for await (const chunk of stream) text += chunk.toString();
-  expect(text).toContain("我今天要提領自己的存款");
+  expect(report.suggestedFilename()).toMatch(/\.pdf$/);
+  const text = await page.evaluate(() => window.__reportText);
+  expect(text).not.toContain("我今天要提領自己的存款");
   expect(text).not.toContain("尚未送出的草稿內容");
+  expect(text).toContain("【本人提供與鏈上帶入資料（請核對來源）】");
   await page.route("**/api/chat", (r) => r.abort());
   await page.locator("#chat-input").fill("我需要幫忙");
   await page.locator("#send").click();
