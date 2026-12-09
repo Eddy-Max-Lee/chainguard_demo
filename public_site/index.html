@@ -17,6 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./style.css" />
+    <script src="./report_pdf.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
@@ -253,22 +254,9 @@
                 </ol>
                 <ol id="steps-paid" class="next-steps" role="tabpanel" aria-labelledby="tab-paid" hidden>
                   <li><strong>馬上打 165 或到警察局報案</strong>越早報案，越有機會攔下款項。準備好轉帳紀錄、對方帳號或錢包地址。</li>
-                  <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。
-                    <section id="tx-lookup" class="result-block" aria-labelledby="tx-title">
-                      <h3 id="tx-title">已經轉出加密貨幣？查證交易編號</h3>
-                      <p>貼上 BNB Chain 的交易編號（TxID），核對鏈上交易與執行狀態。這不能判斷收款方是否安全，也不能保證追回款項。</p>
-                      <form id="tx-form" novalidate>
-                        <label for="tx-input">BNB Chain 交易編號（TxID）</label>
-                        <input id="tx-input" data-testid="txid-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="0x 開頭，共 66 字元" maxlength="256" />
-                        <p id="tx-error" class="form-error" role="alert" hidden></p>
-                        <button id="tx-button" data-testid="txid-submit" type="submit" class="btn btn-primary">查證交易</button>
-                      </form>
-                      <p id="tx-status" role="status" hidden></p>
-                      <div id="tx-result" data-testid="txid-result" role="status" hidden></div>
-                    </section>
-                  </li>
+                    <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。</li>
                   <li><strong>不要再付任何錢</strong>「解凍費」「稅金」「保證金」付了也拿不回來。說能幫你追回款項的人，常常是第二次詐騙。</li>
-                  <li><strong>下載查核報告，帶去報案</strong>報告裡有對方說過的話和網址查詢結果。</li>
+                  <li><strong>下載報案資料整理 PDF，帶去報案</strong>核對內容並另帶原始對話、付款憑證與交易截圖。<a href="#police-report">填寫報案資料</a></li>
                 </ol>
                 <a class="next-chat" href="#support">不知道怎麼辦？到心靈樹洞聊聊心情、問問下一步 <svg class="i"><use href="#i-arrow" /></svg></a>
               </section>
@@ -291,20 +279,59 @@
                 <p id="flag-done" class="flag-done" role="status" hidden></p>
               </section>
 
-              <section class="report-card">
+              <section class="report-card" id="police-report">
                 <div class="report-text">
-                  <h3>把這次查核存成報告</h3>
-                  <p>去報案或找銀行時，把這份報告給對方看，就不用從頭解釋一遍。</p>
-                  <ul class="report-list">
-                    <li><svg class="i"><use href="#i-check" /></svg>風險高低，和可能走到詐騙的哪一步</li>
-                    <li><svg class="i"><use href="#i-check" /></svg>對方說過的可疑的話、給你的網址和帳號</li>
-                    <li><svg class="i"><use href="#i-check" /></svg>報案時要準備的東西清單</li>
-                  </ul>
+                  <h3>整理報案資料</h3>
+                  <p>若有 BNB Chain 交易編號，先查證並自動帶入鏈上資料；沒有也可直接填寫下方資料。下載後請核對並連同原始證據帶去報案。</p>
+                </div>
+                <div class="tx-entry">
+                  <form id="tx-form" novalidate>
+                    <label for="tx-input">BNB Chain 交易編號（TxID，選填）</label>
+                    <input id="tx-input" data-testid="txid-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="0x 開頭，共 66 字元" maxlength="256" />
+                    <button id="tx-example" type="button" class="text-button">使用範例 TxID（0.1 BNB）</button>
+                    <p id="tx-error" class="form-error" role="alert" hidden></p>
+                    <button id="tx-button" data-testid="txid-submit" type="submit" class="btn btn-primary">查證並帶入</button>
+                  </form>
+                  <p id="tx-status" role="status" hidden></p>
+                  <div id="tx-result" data-testid="txid-result" role="status" hidden></div>
+                </div>
+                <div class="police-optional">
+                  <h4>補充個人經過與證據（選填）</h4>
+                  <div class="police-fields">
+                    <label for="police-name">報案人姓名（選填）</label>
+                    <input id="police-name" type="text" maxlength="100" autocomplete="name" placeholder="請填寫真實姓名，或留待現場提供" />
+                    <label for="police-contact">聯絡電話或電子郵件（選填）</label>
+                    <input id="police-contact" type="text" maxlength="150" autocomplete="off" placeholder="供本人與承辦人核對；不必填證件號碼" />
+                    <label for="police-when">轉帳時間（鏈上確認時間可自動帶入）</label>
+                    <input id="police-when" type="datetime-local" />
+                    <label for="police-channel">接觸管道與對方帳號</label>
+                    <input id="police-channel" type="text" maxlength="300" placeholder="例如 LINE ID、Threads 帳號、電話或網址" />
+                    <label for="police-payment">付款方式、金額與幣別（可自動帶入）</label>
+                    <input id="police-payment" type="text" maxlength="300" placeholder="例如某交易所轉出 0.5 BNB；請以實際紀錄為準" />
+                    <label for="police-recipient">收款帳號、錢包地址或交易所（可自動帶入）</label>
+                    <input id="police-recipient" type="text" maxlength="300" placeholder="依付款紀錄填寫；可與鏈上接收地址核對" />
+                    <label for="police-reference">TxID、付款憑證或交易所序號（可自動帶入）</label>
+                    <input id="police-reference" type="text" maxlength="300" placeholder="例如銀行交易序號、交易所提領編號" />
+                    <label for="police-timeline">事件經過（依時間順序）</label>
+                    <textarea id="police-timeline" rows="4" maxlength="4000" placeholder="何時認識對方、對方如何要求付款、你做了什麼、何時發現異常"></textarea>
+                  </div>
+                  <div class="evidence-upload">
+                    <h4>原始證據</h4>
+                    <label for="evidence-files">加入對話、付款或交易截圖（選填）</label>
+                    <input id="evidence-files" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+                    <p>圖片會附在 PDF 後方。可選 JPEG、PNG、WebP，最多 6 張、每張 4 MiB；請另外保留原始檔。</p>
+                    <p id="evidence-error" class="form-error" role="alert" hidden></p>
+                    <ul id="evidence-list" aria-live="polite"></ul>
+                    <div class="evidence-note">
+                      <label for="police-evidence">其他證據或原始資料的位置（選填）</label>
+                      <textarea id="police-evidence" rows="3" maxlength="2000" placeholder="例如匯款明細、原始網址或尚未附上的對話紀錄"></textarea>
+                    </div>
+                  </div>
                 </div>
                 <button type="button" class="btn btn-primary report-button" data-download>
-                  <svg class="i"><use href="#i-download" /></svg>下載報告
+                  <svg class="i"><use href="#i-download" /></svg>下載報案資料整理 PDF
                 </button>
-                <p class="report-meta">檔案只會存在你的手機或電腦裡，不會上傳到網路。</p>
+                <p class="report-meta">鏈上無法得知你的身分、與對方的對話及實際損失，這些欄位可留白，不能自動推測。文字與選取的圖片都只在你的瀏覽器中製作 PDF，不會因下載而傳到本站伺服器。請勿填入證件號碼、密碼、OTP 或私鑰；正式報案請撥 165、110，或前往警察機關。</p>
               </section>
 
               <p id="result-notice" class="result-notice"></p>
@@ -443,7 +470,7 @@
                 <p>要去報案的話，可以下載成報告帶著；不需要了，也可以全部清除。</p>
                 <div class="support-actions">
                   <button id="download" class="btn btn-outline" type="button" data-download>
-                    <svg class="i"><use href="#i-download" /></svg>下載查核報告
+                    <svg class="i"><use href="#i-download" /></svg>下載報案資料整理 PDF
                   </button>
                 </div>
               <div class="clear-row">
