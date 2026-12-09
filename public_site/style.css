@@ -230,6 +230,7 @@ a {
   line-height: 1.15;
 }
 .brand-text small {
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 400;
   color: var(--ink-3);
@@ -2287,6 +2288,11 @@ select:hover {
   }
   .lookup-actions .btn {
     flex: 1 1 auto;
+  }
+}
+@media (max-width: 960px) {
+  .brand-tag {
+    display: none;
   }
 }
 @media (max-width: 380px) {

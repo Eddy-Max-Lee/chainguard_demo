@@ -51,7 +51,7 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     const downloadPromise=page.waitForEvent('download');
     await page.locator('.report-button').click();
     const download=await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^ChainGuard查核報告-\d{8}-\d{4}\.txt$/);
+    expect(download.suggestedFilename()).toMatch(/^幣雷偵查核報告-\d{8}-\d{4}\.txt$/);
     const bytes=await fs.readFile(await download.path());
     expect([...bytes.subarray(0,3)]).toEqual([239,187,191]);
     const text=bytes.toString('utf8');

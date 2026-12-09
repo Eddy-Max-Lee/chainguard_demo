@@ -579,7 +579,7 @@ function message(role, content, mode, source) {
       source === "threads"
         ? role === "user"
           ? "Threads 上的提問"
-          : "ChainGuard · Threads 公開回覆"
+          : "幣雷偵 · Threads 公開回覆"
         : role === "user"
           ? "你"
           : mode === "rules_fallback"
@@ -589,8 +589,8 @@ function message(role, content, mode, source) {
               : mode === "grounded_information"
                 ? "已核對的法律求助資訊"
                 : mode === "scripted"
-                  ? "ChainGuard"
-                  : "ChainGuard · AI",
+                  ? "幣雷偵"
+                  : "幣雷偵 · AI",
     ),
   );
   e.append(node("p", content));
@@ -901,7 +901,7 @@ function buildReport() {
   const now = new Date();
   const time = now.toLocaleString("zh-TW", { hour12: false });
   const H = (t) => `\n【${t}】`;
-  const out = ["ChainGuard 查核報告", `產生時間：${time}`];
+  const out = ["幣雷偵 CoinRadar 查核報告", `產生時間：${time}`];
   const links = analysis
     ? [...(analysis.links || []), ...(analysis.addresses || [])]
     : [];
@@ -988,7 +988,7 @@ function buildReport() {
     out.push(H("聊天紀錄"));
     transcript.forEach((m) =>
       out.push(
-        `${m.source === "threads" ? (m.role === "user" ? "Threads 上的提問" : "ChainGuard · Threads 公開回覆") : m.role === "user" ? "我" : "ChainGuard"}：${m.content}`,
+        `${m.source === "threads" ? (m.role === "user" ? "Threads 上的提問" : "幣雷偵 · Threads 公開回覆") : m.role === "user" ? "我" : "幣雷偵"}：${m.content}`,
       ),
     );
   }
@@ -1007,7 +1007,7 @@ function downloadReport() {
   );
   const a = node("a");
   a.href = url;
-  a.download = `ChainGuard查核報告-${stamp}.txt`;
+  a.download = `幣雷偵查核報告-${stamp}.txt`;
   document.body.append(a);
   a.click();
   a.remove();
