@@ -135,7 +135,7 @@ window.createReportPdf = async function createReportPdf(reportText, evidenceFile
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = "#3f5936";
     ctx.font = `bold 32px ${fontFamily}`;
-    ctx.fillText(reportTitle || "ChainGuard | 報案資料整理", left, 80);
+    ctx.fillText(reportTitle || "幣雷偵 CoinRadar | 報案資料整理", left, 80);
     ctx.fillRect(left, 106, right - left, 3);
     if (index < pages.length) {
       for (const line of pages[index]) {

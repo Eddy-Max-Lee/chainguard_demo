@@ -586,7 +586,7 @@ function message(role, content, mode, source) {
       source === "threads"
         ? role === "user"
           ? "Threads 上的提問"
-          : "ChainGuard · Threads 公開回覆"
+          : "幣雷偵 · Threads 公開回覆"
         : role === "user"
           ? "你"
           : mode === "rules_fallback"
@@ -596,8 +596,8 @@ function message(role, content, mode, source) {
               : mode === "grounded_information"
                 ? "已核對的法律求助資訊"
                 : mode === "scripted"
-                  ? "ChainGuard"
-                  : "ChainGuard · AI",
+                  ? "幣雷偵"
+                  : "幣雷偵 · AI",
     ),
   );
   e.append(node("p", content));
@@ -909,7 +909,7 @@ function buildReport() {
   const time = now.toLocaleString("zh-TW", { hour12: false });
   const H = (t) => `\n【${t}】`;
   const out = [
-    "ChainGuard | 報案資料整理",
+    "幣雷偵 CoinRadar | 報案資料整理",
     `檔案產生時間：${time}`,
     "使用者自行整理，非警察機關正式筆錄；送交前請核對內容。",
   ];
@@ -1076,7 +1076,7 @@ async function downloadReport() {
     const url = URL.createObjectURL(pdf);
     const a = node("a");
     a.href = url;
-    a.download = `ChainGuard報案資料整理-${stamp}.pdf`;
+    a.download = `幣雷偵報案資料整理-${stamp}.pdf`;
     document.body.append(a);
     a.click();
     a.remove();
