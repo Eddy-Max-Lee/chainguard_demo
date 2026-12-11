@@ -293,3 +293,13 @@ def test_first_component_timestamp_matches_persisted_cache_timestamp(tmp_path):
     second = engine.analyze("第二則貼文 https://example.com/clock")["links"][0]
     assert first["cache"]["checked_at"] == second["cache"]["checked_at"]
     assert first["cache"]["expires_at"] == second["cache"]["expires_at"]
+
+
+def test_threads_post_link_is_not_answered_from_link_reputation_cache(tmp_path):
+    store = IntelligenceStore(tmp_path / "threads.db")
+    engine = PublicIntelligence({}, store=store)
+    for url in ("https://www.threads.com/share/QrjjNjxI9", "https://www.threads.net/@alice/post/Abc123"):
+        store.put("url", canonical_url(url), {"url": canonical_url(url), "status": "not_listed"}, 900, "goplus-phishing-v1")
+        assert engine.get_cached_analysis(url) is None
+    store.observe("account", "@alice", "known-post")
+    assert engine.get_cached_analysis("https://www.threads.com/@alice")["content_status"] == "cached_entity"

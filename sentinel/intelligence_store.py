@@ -539,8 +539,11 @@ class IntelligenceCacheMixin:
         account_name = text.lower() if re.fullmatch(r"@[A-Za-z0-9_.]+", text) else None
         if normalized and urlsplit(normalized).hostname == "www.threads.com":
             profile = re.fullmatch(r"/(@[A-Za-z0-9_.]+)/?", urlsplit(normalized).path)
-            if profile:
-                account_name = profile[1].lower()
+            if not profile:
+                # A post or share link must be fetched and analyzed; a cached
+                # link-reputation row says nothing about the post's content.
+                return None
+            account_name = profile[1].lower()
         if account_name:
             rows = self.store.list_records("account", account_name, 200)
             account = next((r for r in rows if r["value"] == account_name), None)
