@@ -184,6 +184,17 @@ a {
 .text-button.danger {
   color: var(--red);
 }
+.example-select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 500;
+}
 
 /* ── 頁首 ── */
 .site-header {

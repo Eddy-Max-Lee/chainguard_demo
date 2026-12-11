@@ -3,7 +3,7 @@
 from .fact_check import VERDICTS
 
 
-def final_summary(addresses, signals, fact, post_intent=None):
+def final_summary(addresses, signals, fact, post_intent=None, relation_focus=False):
     parts = []
     if addresses:
         checked = sum(a.get("status") == "ok" for a in addresses)
@@ -31,6 +31,9 @@ def final_summary(addresses, signals, fact, post_intent=None):
         parts.append("事實查核未完成（" + reason + "）。")
     if post_intent in {"warning", "education"}:
         parts.append("本段為提醒、教育或一般討論；引用實體的歷史標記不代表貼文本身在招攬操作。")
+        return "".join(parts)
+    if relation_focus:
+        parts.append("各指標的風險紀錄不能單獨證明彼此由同一人或團隊控制；關聯仍待查證。")
         return "".join(parts)
     parts.append(
         "建議先暫停付款並核實。"

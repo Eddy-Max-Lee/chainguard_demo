@@ -129,8 +129,8 @@ test("手機頁面、鍵盤可操作與無水平溢出", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");
   await expect(page.locator("#check-button")).toBeEnabled();
-  await page.locator("#example").click();
-  await expect(page.locator("#post")).toHaveValue(/純屬虛構/);
+  await page.locator("#example").selectOption("fraud_domain");
+  await expect(page.locator("#post")).toHaveValue(/tickmilleas\[\.\]com/);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth,

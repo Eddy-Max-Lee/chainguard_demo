@@ -378,7 +378,7 @@ class IntelligenceCacheMixin:
         from .entity_search import validate_entities
         from .fraud_domains import validate_domains
         from .risk import SIGNALS
-        from .public_risk import INTENTS, validate_observations
+        from .public_risk import INTENTS, original_quote, validate_observations
 
         def lookup():
             data = self.model_json(prompt, [{"role": "user", "content": text[:8000]}])
@@ -397,11 +397,11 @@ class IntelligenceCacheMixin:
                 and item.get("name") in SIGNALS
                 and isinstance(item.get("quote"), str)
                 and 2 <= len(item["quote"]) <= 500
-                and item["quote"] in text
+                and original_quote(item["quote"], text)
             ]
             return {
                 "summary": data["summary"],
-                "signals": [{"name": i["name"], "quote": i["quote"]} for i in signals],
+                "signals": [{"name": i["name"], "quote": original_quote(i["quote"], text)} for i in signals],
                 "named_entities": validate_entities(data.get("named_entities"), text),
                 "account_entities": extract_accounts(data.get('account_entities'), text),
                 "domains": validate_domains(data.get("domains"), text),

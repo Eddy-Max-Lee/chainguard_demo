@@ -25,7 +25,7 @@ from .intelligence_store import IntelligenceCacheMixin
 from .localization import traditional_output
 from .providers import CareAgent, GoPlus
 from .public_risk import PROMPT as PUBLIC_RISK_PROMPT
-from .public_risk import REFERENCE_INTENTS, observation_signals, public_level
+from .public_risk import REFERENCE_INTENTS, observation_signals, public_level, relation_question, resolve_intent, search_risk_evidence
 from .repost_check import check_repost
 from .risk import SIGNALS, extract_signals
 from .runtime_trace import RUN, parallel_map, stage, submit
@@ -380,7 +380,7 @@ class PublicIntelligence(IntelligenceCacheMixin):
                 and isinstance(data.get("signals"), list)
             ):
                 mode, summary = "llm", data["summary"]
-                post_intent = data.get("post_intent")
+                post_intent = resolve_intent(analyzed_text, data.get("post_intent"))
                 observations = data.get("risk_observations", [])
                 named_entities = data.get("named_entities", [])
                 account_entities = data.get("account_entities", [])
@@ -450,7 +450,7 @@ class PublicIntelligence(IntelligenceCacheMixin):
             account_future = submit(executor, self.account_research.check, account_entities, self.model_json)
             search_check = self.entity_search.check(
                 named_entities, self.model_json, targets=indicator_targets(analyzed_text),
-                concerns=[s["name"] for s in signals],
+                concerns=[s["name"] for s in signals] + (["fake_support"] if post_intent == "risk_request" and re.search(r"冒稱|冒充|假客服", analyzed_text) and re.search(r"客服|支援人員|支持人员", analyzed_text) else []),
             )
             account_check = account_future.result()
         list_gap = None
@@ -467,13 +467,29 @@ class PublicIntelligence(IntelligenceCacheMixin):
             or any(link.get("tw_lists", {}).get("status") == "listed" for link in links)
             or any(a.get("flags") for a in addresses)
         )
+        indicator_level = public_level(signals, flagged, None)
+        search_evidence = search_risk_evidence(search_check)
+        if search_evidence["level"] == "high":
+            indicator_level = "high"
+        elif search_evidence["level"] == "medium" and indicator_level == "unknown":
+            indicator_level = "medium"
         level = public_level(signals, flagged, post_intent)
+        if post_intent not in REFERENCE_INTENTS and indicator_level in {"high", "medium"}:
+            level = indicator_level
         account_risks = [a for a in account_check.get('assessments',[]) if a['verdict'] in {'impersonation_reported','scam_association_reported'}]
         if account_risks and level == 'unknown' and post_intent not in REFERENCE_INTENTS:
             level = 'medium'
             summary = '公開搜尋來源對帳號提出冒用或涉詐關聯指稱，請核對下方逐字證據與原始來源；尚非身分確認或犯罪認定。'
         if repost['status'] == 'author_notice' and repost['author_source'] != 'text_candidate' and post_intent not in REFERENCE_INTENTS:
             level = 'high'
+        if search_evidence["level"] != "unknown" and post_intent not in REFERENCE_INTENTS:
+            summary = (f"公開搜尋摘要將 {', '.join(search_evidence['indicators'][:2])} 與歷史風險事件相連，"
+                       f"來源見 {', '.join(search_evidence['source_ids'])}；這不能證明目前網站狀態或操作者身分。 " + summary)[:1000]
+        relation_focus = relation_question(analyzed_text)
+        if relation_focus:
+            level = "unknown"
+            summary = "提問重點是不同指標或事件是否由同一人／團隊控制；僅同列或相似手法不能證明關聯，須另有可核對的金流、帳號或官方資料。" \
+                      + (" 所列指標另有各自歷史風險，請見下方來源。" if indicator_level != "unknown" else "")
         if not post_intent and not signals and not flagged and not account_risks and status != 'link_only':
             summary = '未從本次文字辨識到明確詐騙話術；未核驗帳號身分，不能據此判定帳號真實或內容安全。'
         gaps = []
@@ -499,13 +515,16 @@ class PublicIntelligence(IntelligenceCacheMixin):
             gaps.append(search_check["notice"])
         return {
             "level": level,
+            "indicator_level": indicator_level,
+            "relation_verdict": "insufficient_evidence" if relation_focus else None,
+            "search_risk_evidence": search_evidence,
             "title": {
                 "high": "有明顯風險訊號",
                 "medium": "有需要查證的訊號",
                 "unknown": "目前無法確認是否安全",
             }[level],
             "summary": summary,
-            "final_summary": final_summary(addresses, signals, fact, post_intent=post_intent),
+            "final_summary": final_summary(addresses, signals, fact, post_intent=post_intent, relation_focus=relation_focus),
             "post_intent": post_intent,
             "risk_observations": observations,
             "topic": "crypto"

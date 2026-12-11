@@ -291,6 +291,8 @@ class EntitySearch:
                 query["query"] += " phishing fraud seizure history"
             elif {"secret_request", "credential_request"} & set(concerns):
                 query["query"] += " official support recovery phrase password verification policy"
+            elif "fake_support" in concerns:
+                query["query"] += " official support unsolicited contact account upgrade scam policy"
         # Use spare budget for withdrawal/scam warnings, without displacing other names.
         for e in selected:
             if len(queries) >= 3:

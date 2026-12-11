@@ -129,7 +129,7 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     let release;
     const waiting=new Promise(resolve=>release=resolve);
     await page.route('**/api/analyze',async route=>{await waiting;await route.fulfill({json:{...basic,scam_stages:[]}})});
-    await page.locator('#example').click();
+    await page.locator('#example').selectOption('investment_claim');
     await page.locator('#consent').check();
     await page.locator('#check-button').click();
     await expect(page.locator('#result-loading')).toBeVisible();
