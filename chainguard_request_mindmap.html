@@ -1,0 +1,4245 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ChainGuard · REQUEST 順序流程與 AI 推論路由</title>
+    <style>
+      :root {
+        --ink: #263c3c;
+        --muted: #778784;
+        --paper: #fcfdfa;
+        --line: #e3eae4;
+        --teal: #247c6a;
+        --sidebar: 334px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          14px/1.6 system-ui,
+          -apple-system,
+          "Noto Sans TC",
+          sans-serif;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      svg g:focus-visible {
+        outline: 2px solid #247c6a;
+        outline-offset: 4px;
+      }
+      header {
+        padding: 20px 28px 16px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      .brandrow,
+      .titleline,
+      .toolbar,
+      .tools,
+      .legend,
+      .stepbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .brandrow {
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      .brand {
+        font-weight: 750;
+        font-size: 18px;
+        letter-spacing: -0.5px;
+        color: var(--teal);
+      }
+      .brand svg {
+        vertical-align: -5px;
+        margin-right: 7px;
+      }
+      .edition {
+        font:
+          10px ui-monospace,
+          monospace;
+        letter-spacing: 1.5px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 4px 10px;
+      }
+      .titleline {
+        justify-content: space-between;
+      }
+      h1 {
+        font-size: 25px;
+        line-height: 1.4;
+        letter-spacing: -0.6px;
+        margin: 0;
+      }
+      header p {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .legend {
+        font-size: 11px;
+        color: var(--muted);
+        gap: 13px;
+      }
+      .legend span {
+        white-space: nowrap;
+      }
+      .badge-dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        margin-right: 5px;
+        background: #3f9676;
+      }
+      .badge-dot.refine {
+        background: #dba64c;
+      }
+      .badge-dot.planned {
+        background: #8f81bb;
+      }
+      .badge-dot.policy {
+        background: #8a9a9b;
+      }
+      .stepbar {
+        gap: 0;
+        padding: 10px 28px;
+        background: #f5f8f4;
+        border-bottom: 1px solid var(--line);
+        overflow: auto;
+        flex-wrap: nowrap;
+      }
+      .stepbar button {
+        border: 0;
+        background: transparent;
+        color: #6d7d77;
+        font-size: 11px;
+        white-space: nowrap;
+        padding: 4px 10px;
+        border-radius: 5px;
+      }
+      .stepbar button:hover,
+      .stepbar button.selected {
+        background: #e5eee7;
+        color: var(--teal);
+      }
+      .stepbar .arrow {
+        color: #b8c5ba;
+        font-size: 12px;
+      }
+      .toolbar {
+        padding: 10px 28px;
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .tools {
+        gap: 6px;
+      }
+      .tools button,
+      .zoomtools button,
+      .navbutton {
+        border: 1px solid #dce5dd;
+        border-radius: 6px;
+        background: #fff;
+        color: #536a61;
+        padding: 5px 9px;
+        font-size: 11px;
+      }
+      .tools button:hover,
+      .zoomtools button:hover,
+      .navbutton:hover {
+        background: #edf4ed;
+      }
+      .tools button.active {
+        background: #e6f0e8;
+        border-color: #aac7b1;
+        color: #247c6a;
+      }
+      .search {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .search input {
+        width: 210px;
+        border: 1px solid #dce5dd;
+        border-radius: 6px;
+        background: #fafcf8;
+        padding: 6px 9px;
+        font-size: 12px;
+      }
+      .search output {
+        font:
+          10px ui-monospace,
+          monospace;
+        color: var(--muted);
+        min-width: 52px;
+      }
+      .workarea {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--sidebar);
+        height: calc(100dvh - 234px);
+        min-height: 490px;
+      }
+      .maparea {
+        position: relative;
+        overflow: hidden;
+        background-color: #fcfdfa;
+        background-image: radial-gradient(#dce5dc 0.65px, transparent 0.65px);
+        background-size: 20px 20px;
+      }
+      #map {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        user-select: none;
+        cursor: grab;
+      }
+      #map.dragging {
+        cursor: grabbing;
+      }
+      .branch {
+        fill: none;
+        stroke-linecap: round;
+        stroke-width: 1.8;
+      }
+      .branch.major {
+        stroke-width: 2.6;
+      }
+      .branch.active {
+        stroke-width: 3;
+        opacity: 1;
+      }
+      .branch.muted {
+        opacity: 0.19;
+      }
+      .route {
+        fill: none;
+        stroke: #587f8a;
+        stroke-width: 1.2;
+        stroke-dasharray: 5 5;
+        opacity: 0.6;
+      }
+      .route-label {
+        font-size: 9px;
+        fill: #587f8a;
+      }
+      .map-node {
+        cursor: pointer;
+        outline: none;
+      }
+      .map-node text {
+        font-size: 13px;
+        fill: #364b45;
+      }
+      .map-node.major text {
+        font-size: 16px;
+        font-weight: 650;
+      }
+      .map-node .node-underline {
+        stroke-width: 1.7;
+        stroke-linecap: round;
+      }
+      .map-node.major .node-underline {
+        stroke-width: 2.7;
+      }
+      .map-node .hit {
+        fill: transparent;
+      }
+      .map-node .selection {
+        fill: transparent;
+        stroke: transparent;
+      }
+      .map-node.selected .selection,
+      .map-node:focus-visible .selection {
+        fill: #edf3e9;
+        stroke: #b6cbb6;
+        stroke-width: 1;
+      }
+      .map-node.searchhit .selection {
+        fill: #fff1c5;
+        stroke: #dfbd69;
+      }
+      .map-node.selected text {
+        font-weight: 650;
+      }
+      .map-node .fold {
+        font:
+          10px ui-monospace,
+          monospace;
+        fill: #758976;
+      }
+      .map-node .statusmark {
+        stroke: #fcfdfa;
+        stroke-width: 1.4;
+      }
+      .rootbox {
+        fill: #fff;
+        stroke: #c8dace;
+        stroke-width: 1.4;
+      }
+      .root-eyebrow {
+        font:
+          9px ui-monospace,
+          monospace;
+        letter-spacing: 2px;
+        fill: #7a9687;
+      }
+      .root-title {
+        font:
+          750 27px system-ui,
+          sans-serif;
+        fill: #25745d;
+      }
+      .root-sub {
+        font:
+          12px system-ui,
+          sans-serif;
+        fill: #809187;
+      }
+      .root-line {
+        stroke: #3b9274;
+        stroke-width: 3;
+        stroke-linecap: round;
+      }
+      .root-count {
+        font:
+          10px ui-monospace,
+          monospace;
+        fill: #86958c;
+      }
+      .zoomtools {
+        position: absolute;
+        left: 16px;
+        bottom: 15px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #ffffffee;
+        box-shadow: 0 3px 12px #526b4d09;
+      }
+      .zoomtools button {
+        min-width: 30px;
+        padding: 4px 7px;
+      }
+      .zoomtools output {
+        font:
+          11px ui-monospace,
+          monospace;
+        min-width: 38px;
+        text-align: center;
+        color: #698270;
+      }
+      .maphint {
+        position: absolute;
+        right: 15px;
+        bottom: 22px;
+        font-size: 10px;
+        color: #869889;
+        pointer-events: none;
+      }
+      .phase-mark {
+        position: absolute;
+        left: 20px;
+        top: 16px;
+        color: #93a593;
+        font:
+          10px ui-monospace,
+          monospace;
+        letter-spacing: 1.3px;
+        pointer-events: none;
+      }
+      .inspector {
+        background: #fff;
+        border-left: 1px solid var(--line);
+        overflow: auto;
+        padding: 25px 22px;
+      }
+      .inspect-kicker {
+        font:
+          10px ui-monospace,
+          monospace;
+        letter-spacing: 1.6px;
+        color: #8a9c90;
+        margin-bottom: 12px;
+      }
+      .inspect-path {
+        font-size: 10px;
+        color: #98a79b;
+        line-height: 1.8;
+        margin-bottom: 12px;
+      }
+      h2 {
+        font-size: 20px;
+        line-height: 1.5;
+        margin: 4px 0 10px;
+        letter-spacing: -0.4px;
+      }
+      .statuspill {
+        font-size: 10px;
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #dce7dc;
+        border-radius: 20px;
+        padding: 3px 9px;
+        color: #71836f;
+        margin-bottom: 14px;
+      }
+      .inspector p {
+        font-size: 12px;
+        line-height: 1.9;
+        color: #6e7f74;
+        margin: 0 0 16px;
+      }
+      .inspector h3 {
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: #8a9b8f;
+        margin: 22px 0 8px;
+        font-weight: 600;
+      }
+      .inspect-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      .inspect-list li {
+        font-size: 12px;
+        line-height: 1.8;
+        padding: 7px 0;
+        border-bottom: 1px solid #eff3ec;
+        color: #526b59;
+      }
+      .inspect-list li:last-child {
+        border: 0;
+      }
+      .routejump {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: #f5f8f2;
+        border: 1px solid #e0e8db;
+        border-radius: 7px;
+        padding: 9px 10px;
+        margin: 6px 0;
+        color: #4d7659;
+        font-size: 12px;
+      }
+      .routejump small {
+        display: block;
+        color: #8a9b86;
+        font-size: 10px;
+        margin-top: 2px;
+      }
+      .principle {
+        margin-top: 27px;
+        border-left: 2px solid #d7b46a;
+        padding: 10px 12px;
+        background: #fcfaf2;
+        color: #8f825b;
+        font-size: 11px;
+        line-height: 1.8;
+      }
+      .inspect-footer {
+        border-top: 1px solid var(--line);
+        margin-top: 24px;
+        padding-top: 13px;
+        font-size: 10px;
+        color: #9aab9a;
+        line-height: 1.8;
+      }
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #344f42;
+        color: #fff;
+        padding: 9px 15px;
+        border-radius: 8px;
+        font-size: 12px;
+        z-index: 5;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+      .mobile-detail {
+        display: none;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (max-width: 1050px) {
+        :root {
+          --sidebar: 285px;
+        }
+        .toolbar,
+        header {
+          padding-left: 18px;
+          padding-right: 18px;
+        }
+        .search input {
+          width: 170px;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        .legend {
+          margin-top: 6px;
+        }
+        .stepbar {
+          padding-left: 10px;
+        }
+        .workarea {
+          height: calc(100dvh - 250px);
+        }
+      }
+      @media (max-width: 740px) {
+        header {
+          padding: 13px 14px;
+        }
+        .brandrow {
+          margin-bottom: 9px;
+        }
+        .brand {
+          font-size: 16px;
+        }
+        .edition {
+          font-size: 8px;
+        }
+        .titleline {
+          display: block;
+        }
+        h1 {
+          font-size: 19px;
+        }
+        .legend {
+          gap: 9px;
+          font-size: 10px;
+        }
+        .toolbar {
+          padding: 8px 12px;
+        }
+        .search {
+          width: 100%;
+          order: 2;
+        }
+        .search input {
+          flex: 1;
+          width: auto;
+        }
+        .workarea {
+          display: block;
+          height: auto;
+          min-height: 0;
+        }
+        .maparea {
+          height: 61dvh;
+          min-height: 390px;
+        }
+        .inspector {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+          max-height: none;
+          padding: 20px;
+        }
+        .maphint {
+          display: none;
+        }
+        .stepbar {
+          padding: 7px;
+        }
+        .tools {
+          flex-wrap: wrap;
+        }
+        .tools button {
+          font-size: 10px;
+          padding: 5px 7px;
+        }
+        .inspect-path {
+          margin-bottom: 5px;
+        }
+        .inspector h2 {
+          font-size: 18px;
+        }
+        .phase-mark {
+          font-size: 8px;
+          left: 14px;
+          top: 12px;
+        }
+        .zoomtools {
+          left: 10px;
+          bottom: 10px;
+        }
+      }
+      @media print {
+        header {
+          padding: 12px;
+        }
+        .toolbar,
+        .stepbar,
+        .inspector,
+        .zoomtools,
+        .maphint,
+        .phase-mark {
+          display: none;
+        }
+        .workarea {
+          display: block;
+          height: auto;
+          min-height: 0;
+        }
+        .maparea {
+          overflow: visible;
+          background: #fff;
+          height: auto;
+        }
+        #map {
+          height: auto;
+          width: 100%;
+          touch-action: auto;
+        }
+        .brandrow {
+          margin: 0;
+        }
+        .titleline p,
+        .legend {
+          display: none;
+        }
+        body {
+          background: #fff;
+        }
+        header h1 {
+          font-size: 20px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+
+      .map-node .root-title {
+        font:
+          750 27px system-ui,
+          sans-serif;
+        fill: #25745d;
+      }
+      .map-node .root-eyebrow {
+        font:
+          9px ui-monospace,
+          monospace;
+        letter-spacing: 2px;
+        fill: #7a9687;
+      }
+      .map-node .root-sub {
+        font:
+          12px system-ui,
+          sans-serif;
+        fill: #809187;
+      }
+      .map-node .root-count {
+        font:
+          10px ui-monospace,
+          monospace;
+        fill: #86958c;
+      }
+      .map-node .fold {
+        font:
+          10px ui-monospace,
+          monospace;
+        fill: #758976;
+      }
+      /* Ordered flow: curved mind-map connectors with explicit execution direction. */
+      .flow-edge {
+        fill: none;
+        stroke-width: 1.8;
+        opacity: 0.7;
+        stroke-linecap: round;
+      }
+      .flow-edge.conditional {
+        stroke-width: 1.5;
+      }
+      .flow-edge.active {
+        stroke-width: 3;
+        opacity: 1;
+      }
+      .edge-label {
+        font:
+          10px system-ui,
+          sans-serif;
+        fill: #7f9086;
+        paint-order: stroke;
+        stroke: #fcfdfa;
+        stroke-width: 4px;
+        stroke-linejoin: round;
+        pointer-events: none;
+      }
+      .flow-node {
+        cursor: pointer;
+        outline: none;
+      }
+      .flow-node .node-shape {
+        fill: #fff;
+        stroke-width: 1.6;
+      }
+      .flow-node.kind-merge .node-shape,
+      .flow-node.kind-split .node-shape {
+        fill: #f2f7f0;
+        stroke-width: 2;
+      }
+      .flow-node.kind-start .node-shape,
+      .flow-node.kind-terminal .node-shape {
+        fill: #eaf3e8;
+        stroke-width: 2;
+      }
+      .flow-node.kind-cache .node-shape {
+        fill: #f5f6f1;
+        stroke-dasharray: 5 3;
+      }
+      .flow-node .node-selection {
+        fill: transparent;
+        stroke: transparent;
+      }
+      .flow-node .plain-hit {
+        fill: #fcfdfa;
+      }
+      .flow-node .node-underline {
+        fill: none;
+        stroke-width: 2.2;
+      }
+      .flow-node .node-kind {
+        font:
+          9px ui-monospace,
+          monospace;
+        fill: #85978c;
+      }
+      .flow-node .node-title {
+        font:
+          600 13px system-ui,
+          sans-serif;
+        fill: #3b5547;
+      }
+      .flow-node .node-status {
+        font:
+          9px system-ui,
+          sans-serif;
+        fill: #899d8b;
+      }
+      .flow-node .ai-inner {
+        fill: none;
+        stroke: #bb98e4;
+        stroke-width: 1;
+      }
+      .flow-node.ai-emphasis .node-shape {
+        fill: #f2e9ff;
+        stroke: #9464ca;
+        stroke-width: 2.8;
+      }
+      .flow-node.ai-emphasis .node-kind {
+        fill: #8550b9;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+      }
+      .flow-node.ai-emphasis .node-title {
+        fill: #6837a1;
+        font-weight: 750;
+        font-size: 14px;
+      }
+      .flow-node.ai-emphasis .node-status {
+        fill: #9b77bf;
+      }
+      .flow-node.ai-emphasis.planned .node-shape {
+        stroke-dasharray: 7 4;
+        fill: #f8f2ff;
+      }
+      .flow-node.selected .node-selection,
+      .flow-node:focus-visible .node-selection {
+        fill: #e7f0e3;
+        stroke: #7aab7b;
+        stroke-width: 1.4;
+      }
+      .flow-node.ai-emphasis.selected .node-selection {
+        fill: #e7d5ff;
+        stroke: #ac81d9;
+      }
+      .flow-node.searchhit .node-selection {
+        fill: #fff0bf;
+        stroke: #d2ae43;
+      }
+      .flow-node.kind-gap .node-title {
+        fill: #9a8c69;
+      }
+      .flow-node.dimmed,
+      .flow-edge.dimmed {
+        opacity: 0.12;
+      }
+      .ai-notice {
+        background: #f2e9ff;
+        color: #7743ac;
+        border: 1px solid #c8afe2;
+        border-left: 4px solid #9d69ce;
+        border-radius: 7px;
+        padding: 12px;
+        font-size: 12px;
+        line-height: 1.8;
+        margin: 0 0 18px;
+      }
+      .ai-legend {
+        color: #7a45b4;
+        font-weight: 650;
+        border: 2px solid #b18ad9;
+        border-radius: 5px;
+        padding: 3px 8px;
+        background: #f5eeff;
+      }
+      #ai-jump {
+        color: #7a45b4;
+        background: #f5eeff;
+        border-color: #c4a8df;
+        font-weight: 650;
+      }
+      .rule-detail {
+        border-bottom: 1px solid #e9efe5;
+        padding: 8px 0;
+      }
+      .rule-detail summary {
+        cursor: pointer;
+        color: #54705c;
+        font-size: 11px;
+        line-height: 1.8;
+      }
+      .rule-detail p {
+        font-size: 11px;
+        margin: 8px 0;
+      }
+      .tools {
+        max-width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brandrow">
+        <div class="brand">
+          <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 2 21 6v6c0 5-6 9-9 10-3-1-9-5-9-10V6Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            />
+            <path
+              d="m7 12 3 3 7-7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            /></svg
+          >ChainGuard
+        </div>
+        <div class="edition">ORDERED FLOW · 02</div>
+      </div>
+      <div class="titleline">
+        <div>
+          <h1>收到 REQUEST 之後，資料怎麼走？</h1>
+          <p>
+            由上往下依箭頭處理 · 分支完成後匯流 · 紫色雙框標示送入 AI
+            推論的節點。
+          </p>
+        </div>
+        <div class="legend" aria-label="實作狀態">
+          <span class="ai-legend">✦ AI 推論</span>
+          <span><i class="badge-dot"></i>現有能力</span
+          ><span><i class="badge-dot refine"></i>需調整／串接</span
+          ><span><i class="badge-dot planned"></i>待新增</span
+          ><span><i class="badge-dot policy"></i>路由規則</span>
+        </div>
+      </div>
+    </header>
+    <nav class="stepbar" id="stepbar" aria-label="主流程分區"></nav>
+    <div class="toolbar">
+      <div class="tools">
+        <button id="overview">主流程</button
+        ><button id="categories">回到起點</button
+        ><button id="expandall">完整路由</button
+        ><button id="showroutes" aria-pressed="false">聚焦連線</button
+        ><button id="ai-jump">✦ AI 推論導覽</button
+        ><button id="export">下載 SVG</button><button id="print">列印</button>
+      </div>
+      <div class="search">
+        <label class="sr-only" for="search">搜尋節點與路由</label
+        ><input
+          id="search"
+          type="search"
+          placeholder="搜尋 GoPlus、錢包、Threads…"
+          autocomplete="off"
+        /><output id="searchcount" aria-live="polite"></output
+        ><button id="searchnext" class="navbutton" aria-label="下一個搜尋結果">
+          下一個 ↵
+        </button>
+      </div>
+    </div>
+    <main class="workarea">
+      <section class="maparea" aria-label="依處理順序的路由流程圖">
+        <div class="phase-mark" id="mapstats"></div>
+        <svg
+          id="map"
+          role="img"
+          aria-label="從 REQUEST 到回應的順序流程與 AI 推論節點"
+        >
+          <title>ChainGuard 順序查證流程與 AI 推論路由</title>
+          <desc>
+            從 REQUEST
+            向下依箭頭處理。分支在條件成立時執行，完成後匯流。紫色雙框代表 AI
+            推論，可使用 Tab 和 Enter 選取節點。
+          </desc>
+          <defs>
+            <marker
+              id="flow-arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M0 0 10 5 0 10z" fill="#77a291" />
+            </marker>
+            <marker
+              id="ai-arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0 0 10 5 0 10z" fill="#9464ca" />
+            </marker>
+          </defs>
+          <g id="viewport">
+            <g id="branches"></g>
+            <g id="routes"></g>
+            <g id="nodes"></g>
+          </g>
+        </svg>
+        <div class="zoomtools">
+          <button id="zoomout" aria-label="縮小">−</button
+          ><output id="zoomlabel">100%</output
+          ><button id="zoomin" aria-label="放大">＋</button
+          ><button id="fit">符合畫面</button><button id="actual">1:1</button>
+        </div>
+        <span class="maphint">滾輪向下閱讀 · 拖曳移動 · Ctrl＋滾輪縮放</span>
+      </section>
+      <aside class="inspector" id="inspector" aria-live="polite"></aside>
+    </main>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <script>
+      /* WORKFLOW-SHARED-BEGIN */
+      window.ChainGuardWorkflow = (() => {
+        const N = (id, label, children = [], detail = {}) => ({
+          id,
+          label,
+          children,
+          ...detail,
+        });
+        const L = (id, label, d = "", s = "policy", to = [], extra = {}) =>
+          N(id, label, [], { d, s, to, ...extra });
+        const G = (id, label, children, d = "", s = "policy", to = []) =>
+          N(id, label, children, { d, s, to });
+        const tree = N(
+          "request",
+          "收到 REQUEST",
+          [
+            N(
+              "entry",
+              "01  接收與檢查",
+              [
+                G("entry-channel", "辨識請求入口", [
+                  L(
+                    "entry-public",
+                    "公開網頁：有效會話",
+                    "驗證公開查核會話；辨識文字、圖片收據與公開補充。",
+                    "existing",
+                    ["input"],
+                  ),
+                  L(
+                    "entry-admin",
+                    "管理後台：密碼與會話",
+                    "後台查核端點必須通過伺服器驗證。",
+                    "existing",
+                    ["input"],
+                  ),
+                  L(
+                    "entry-threads",
+                    "Threads：公開貼文／追問",
+                    "從機器人取得原貼文與公開補充，維持各自來源角色。",
+                    "existing",
+                    ["input-threads", "input-followup"],
+                  ),
+                ]),
+                G("entry-validate", "驗證內容與資源", [
+                  L(
+                    "entry-schema",
+                    "內容格式／大小／圖片格式",
+                    "文字與檔案先做格式、長度及支援類型檢查。",
+                    "existing",
+                  ),
+                  L(
+                    "entry-origin",
+                    "同源、會話、限流與忙碌狀態",
+                    "網頁寫入檢查同源；各入口套用適合的會話、去重及資源限制。",
+                    "existing",
+                  ),
+                  L(
+                    "entry-budget",
+                    "建立每次查核的共用額度",
+                    "把圖片辨識、外部網址、錢包與搜尋預算分開管理；跳過來源 URL 不占外部網址額度。",
+                    "refine",
+                    ["policy-budget"],
+                  ),
+                  L(
+                    "entry-invalid",
+                    "無效請求 → 明確錯誤",
+                    "格式不合法或會話失效時停止派發，不發出外部查核。",
+                    "policy",
+                    ["output-status"],
+                  ),
+                ]),
+                L(
+                  "entry-case",
+                  "建立 REQUEST／證據識別碼",
+                  "每筆輸入、實體、查詢及來源使用穩定識別碼，供後台連線與追溯。",
+                  "refine",
+                  ["records-provenance"],
+                ),
+              ],
+              {
+                color: "#d4aa42",
+                d: "先辨識入口、驗證內容、建立證據識別碼與預算，通過後才處理輸入。",
+                s: "refine",
+                to: ["input"],
+              },
+            ),
+            N(
+              "input",
+              "02  輸入與證據分支",
+              [
+                G(
+                  "input-text",
+                  "文字原文",
+                  [
+                    L(
+                      "input-text-original",
+                      "保留原文與引用位置",
+                      "保留使用者提供的文字，不把正規化後的內容覆蓋原始證據。",
+                      "existing",
+                    ),
+                    L(
+                      "input-text-normalize",
+                      "建立供抽取的正規化副本",
+                      "處理空白、網域變形寫法與可辨識格式；保留對應原文位置。",
+                      "refine",
+                      ["extract"],
+                    ),
+                  ],
+                  "文字與圖片先各自保留來源，再合併成可分析內容。",
+                  "existing",
+                  ["input-merge"],
+                ),
+                G(
+                  "input-threads",
+                  "Threads 原貼文／分享網址",
+                  [
+                    L(
+                      "input-threads-resolve",
+                      "辨識貼文／分享網址",
+                      "只將確實解析為 Threads 主機的網址當來源；相似網域仍走外部網站路由。",
+                      "refine",
+                      ["route-source"],
+                    ),
+                    L(
+                      "input-threads-fetch",
+                      "取得公開貼文、作者與附件",
+                      "既有機器人可取得可存取的原文／附件；網頁讀取可能只有公開預覽摘要，必須標明範圍。",
+                      "existing",
+                      ["route-source", "input-images"],
+                    ),
+                    L(
+                      "input-threads-gap",
+                      "原文取不到 → 留下證據缺口",
+                      "不把網址安全結果當成已閱讀貼文；提示補上原文或圖片。",
+                      "policy",
+                      ["output-status"],
+                    ),
+                  ],
+                  "Threads 原貼文 URL 是內容來源，不是預設要查釣魚的外部目標。",
+                  "refine",
+                  ["input-merge"],
+                ),
+                G(
+                  "input-images",
+                  "圖片／輪播：逐張處理",
+                  [
+                    L(
+                      "input-image-slots",
+                      "列出每張附件與處理狀態",
+                      "成功、無法取得、空白、截短、超過上限均保留獨立節點。",
+                      "existing",
+                    ),
+                    L(
+                      "input-image-vision",
+                      "圖片辨識模型 → 可見文字",
+                      "沿用現有視覺辨識能力；只記錄可見內容，不推定圖片真偽或帳號身分。",
+                      "existing",
+                      ["model-vision"],
+                    ),
+                    L(
+                      "input-image-evidence",
+                      "保留圖片編號／文字／引擎",
+                      "保存安全的逐圖辨識證據；原圖位元組與帶簽章 CDN 位址不納入一般情報紀錄。",
+                      "existing",
+                      ["records-provenance"],
+                    ),
+                    L(
+                      "input-image-uncertain",
+                      "模糊／未處理 → 待確認",
+                      "OCR 不清楚的網址、地址與帳號標記疑義，不靜默修成另一個目標。",
+                      "policy",
+                      ["output-status"],
+                    ),
+                  ],
+                  "每張圖片是獨立輸入分支，辨識後才與文字匯流。",
+                  "existing",
+                  ["input-merge"],
+                ),
+                G(
+                  "input-qr",
+                  "QR Code",
+                  [
+                    L(
+                      "input-qr-decode",
+                      "QR 解碼器 → 原始內容",
+                      "需新增專用解碼能力；模型猜測的 QR 內容不能當作確定網址。",
+                      "planned",
+                    ),
+                    L(
+                      "input-qr-dispatch",
+                      "依內容重新分類",
+                      "解碼為 URL、付款 URI 或地址後，送回同一套實體分類與查證路由。",
+                      "planned",
+                      ["extract-urls", "extract-wallet"],
+                    ),
+                  ],
+                  "保留解碼內容與對應圖片位置。",
+                  "planned",
+                ),
+                L(
+                  "input-followup",
+                  "公開追問補充文字",
+                  "與原貼文分開標記，合併分析時保留每項內容的來源。",
+                  "existing",
+                  ["input-merge"],
+                ),
+                L(
+                  "input-unsupported",
+                  "影片／不支援附件",
+                  "目前不假設有影片判讀能力；未處理的內容保留缺口。",
+                  "policy",
+                  ["output-status"],
+                ),
+                L(
+                  "input-merge",
+                  "匯流：可分析內容＋來源對照",
+                  "將原文、每張圖片辨識文字與公開補充匯流；每個抽取項目仍能追到原文或圖片。",
+                  "refine",
+                  ["extract", "model-semantic"],
+                ),
+              ],
+              {
+                color: "#d98f57",
+                d: "輸入先分支，取得文字後匯流；每個分支都保留證據與未處理的部分。",
+                s: "refine",
+                to: ["extract"],
+              },
+            ),
+            N(
+              "extract",
+              "03  抽取：實體＋角色",
+              [
+                G(
+                  "extract-urls",
+                  "網址：先分用途",
+                  [
+                    L(
+                      "url-source",
+                      "原始貼文／分享網址",
+                      "來源內容的識別碼與取文入口。",
+                      "refine",
+                      ["route-source"],
+                    ),
+                    L(
+                      "url-target",
+                      "外部投資／收款／登入／下載目標",
+                      "依上下文判斷是否為要求使用者前往操作的網站。",
+                      "refine",
+                      ["route-external"],
+                    ),
+                    L(
+                      "url-lookalike",
+                      "疑似冒牌網域",
+                      "保留原始拼法，核對實際主機與已核驗官方來源。",
+                      "refine",
+                      ["route-impersonation"],
+                    ),
+                    L(
+                      "url-short",
+                      "短網址／轉址連結",
+                      "目的地尚未確認，不能直接用短網址平台的名聲判斷落地網站。",
+                      "refine",
+                      ["route-short"],
+                    ),
+                    L(
+                      "url-reference",
+                      "公告／新聞／查核參考資料",
+                      "屬於支持或反駁主張的來源；不自動當成新的導流目標。",
+                      "refine",
+                      ["route-reference"],
+                    ),
+                    L(
+                      "url-assets",
+                      "圖片 CDN／靜態資源",
+                      "僅用於內容取得，不送 GoPlus 網址查核。",
+                      "refine",
+                      ["route-assets"],
+                    ),
+                    L(
+                      "url-community",
+                      "群組／頻道／社群頁面",
+                      "抽取具體路徑與 ID，避免只留下整個平台網域。",
+                      "refine",
+                      ["route-community"],
+                    ),
+                  ],
+                  "同樣是 URL，來源、操作目標與參考資料要分流。",
+                  "refine",
+                ),
+                G(
+                  "extract-accounts",
+                  "公開帳號與作者角色",
+                  [
+                    L(
+                      "account-source",
+                      "實際來源作者",
+                      "由可核對的貼文網址或平台來源資訊取得。",
+                      "existing",
+                      ["route-account"],
+                    ),
+                    L(
+                      "account-quoted",
+                      "截圖署名／被引用作者",
+                      "OCR 讀到的帳號是候選，不能直接當成實際發文者。",
+                      "existing",
+                      ["route-repost"],
+                    ),
+                    L(
+                      "account-mentioned",
+                      "被提及帳號／顯示名稱",
+                      "保留平台、ID、顯示名稱及逐字上下文，不因同名而合併身分。",
+                      "existing",
+                      ["route-account"],
+                    ),
+                  ],
+                  "抽取帳號與角色；帳號真假及是否涉詐留給後續證據判讀。",
+                  "existing",
+                ),
+                G(
+                  "extract-private",
+                  "聯絡／付款識別碼",
+                  [
+                    L(
+                      "extract-line",
+                      "LINE 聯絡 ID",
+                      "需有 LINE 語境，避免把所有 @handle 當成 LINE ID。",
+                      "existing",
+                      ["route-private"],
+                    ),
+                    L(
+                      "extract-phone",
+                      "電話號碼",
+                      "保留原值與正規化值；只走本機或已授權資料源。",
+                      "existing",
+                      ["route-private"],
+                    ),
+                    L(
+                      "extract-bank",
+                      "銀行帳號",
+                      "依語境辨識付款資料，避免一般長數字被誤分類。",
+                      "existing",
+                      ["route-private"],
+                    ),
+                  ],
+                  "不放進一般公開名稱搜尋。",
+                  "refine",
+                ),
+                G(
+                  "extract-wallet",
+                  "鏈上識別資料",
+                  [
+                    L(
+                      "extract-wallet-address",
+                      "錢包地址",
+                      "辨識 EVM、TRON、Bitcoin 等格式候選；格式不等於鏈別或所有權。",
+                      "existing",
+                      ["route-wallet"],
+                    ),
+                    L(
+                      "extract-token-contract",
+                      "代幣／合約地址",
+                      "從上下文識別合約角色，與一般收款地址分路。",
+                      "refine",
+                      ["route-contract"],
+                    ),
+                    L(
+                      "extract-chain",
+                      "鏈別／網路線索",
+                      "綜合明確網路名稱、瀏覽器網址與原文語境；0x 或 USDT 本身不足以確認鏈別。",
+                      "refine",
+                      ["route-wallet-chain"],
+                    ),
+                    L(
+                      "extract-tx",
+                      "交易 Hash 候選",
+                      "須有交易語境與鏈別；任意 64 位 hex 不直接送往外部查詢。",
+                      "planned",
+                      ["route-transaction"],
+                    ),
+                  ],
+                  "地址、鏈別、合約與交易必須分開。",
+                  "refine",
+                ),
+                G(
+                  "extract-names",
+                  "重要專有名詞",
+                  [
+                    L(
+                      "name-exchange",
+                      "交易所／投資平台",
+                      "保留原文名稱及聲稱的角色；名稱不是已確認的公司身分。",
+                      "existing",
+                      ["route-exchange"],
+                    ),
+                    L(
+                      "name-organization",
+                      "公司／機構",
+                      "辨識組織名稱與相關主張。",
+                      "existing",
+                      ["route-organization"],
+                    ),
+                    L(
+                      "name-person",
+                      "人物／宣稱的背書者",
+                      "辨識被引用或背書的人物，保留引用語境。",
+                      "existing",
+                      ["route-person"],
+                    ),
+                    L(
+                      "name-project",
+                      "專案",
+                      "辨識專案名稱，不由模型猜測官網或合約。",
+                      "existing",
+                      ["route-project"],
+                    ),
+                    L(
+                      "name-token",
+                      "代幣名稱／符號",
+                      "名稱可能重複，須與鏈別、合約交叉確認。",
+                      "existing",
+                      ["route-token"],
+                    ),
+                    L(
+                      "name-product",
+                      "產品",
+                      "辨識具體產品及其宣稱功能或販售資訊。",
+                      "existing",
+                      ["route-product"],
+                    ),
+                    L(
+                      "name-campaign",
+                      "活動／空投",
+                      "辨識主辦、日期與參加條件。",
+                      "existing",
+                      ["route-campaign"],
+                    ),
+                  ],
+                  "現有名稱抽取有七種類型；後續需按類型調整搜尋與查證目的。",
+                  "refine",
+                ),
+                G(
+                  "extract-claims",
+                  "主張、話術與數字",
+                  [
+                    L(
+                      "extract-fact",
+                      "可查證的事實主張",
+                      "將核准、資格、人物背書、事件與活動聲明拆成逐條主張。",
+                      "refine",
+                      ["route-claims"],
+                    ),
+                    L(
+                      "extract-signals",
+                      "保本／先繳費出金／保密等話術",
+                      "保留逐字證據與否定、教育、引用語境。",
+                      "existing",
+                      ["route-signals"],
+                    ),
+                    L(
+                      "extract-numbers",
+                      "金額／收益率／期限／付款條件",
+                      "結構化數字與單位，連回相關主張和操作要求。",
+                      "refine",
+                      ["route-math"],
+                    ),
+                  ],
+                  "將事實查證、語意風險與計算分開。",
+                  "refine",
+                ),
+                L(
+                  "extract-secrets",
+                  "密碼／私鑰／助記詞等敏感資料",
+                  "本機辨識並遮蔽；不納入一般情報圖譜或外部查核。",
+                  "refine",
+                  ["route-secret"],
+                ),
+              ],
+              {
+                color: "#3da8b3",
+                d: "每項抽取結果包含原始值、正規化值、類型、角色、出現位置、引用及不確定項。",
+                s: "refine",
+                to: ["routing"],
+              },
+            ),
+            N(
+              "routing",
+              "04  條件式查證路由",
+              [
+                G(
+                  "route-source",
+                  "Threads 來源／參考貼文",
+                  [
+                    L(
+                      "route-source-read",
+                      "取得內容與可核對的作者資訊",
+                      "區分完整原文、公開預覽與未取得；分享網址先解析到可辨識的來源。",
+                      "refine",
+                      ["route-repost", "route-account"],
+                      { tool: "現有平台／公開貼文取得能力" },
+                    ),
+                    L(
+                      "route-source-skip",
+                      "略過 GoPlus 網址查核",
+                      "Threads 平台 URL 不作為外部導流目標，不占外部網站查詢額度。",
+                      "refine",
+                      ["policy-budget"],
+                      {
+                        when: [
+                          "實際主機符合已知 Threads 來源，且角色為貼文／社群內容。",
+                          "threads.com.evil.example 等外部主機不適用。",
+                        ],
+                        out: ["來源路由", "略過原因：平台貼文應核對內容與帳號"],
+                      },
+                    ),
+                    L(
+                      "route-source-risk",
+                      "平台正常 ≠ 貼文可信",
+                      "平台網址的安全標籤不能確認作者身分、貼文真實性或投資安全。",
+                      "policy",
+                      ["fusion"],
+                    ),
+                  ],
+                  "來源網址優先取文、查作者與查引用。",
+                  "refine",
+                ),
+                G(
+                  "route-external",
+                  "外部導流／登入／收款網站",
+                  [
+                    L(
+                      "route-url-format",
+                      "格式／主機／角色檢查",
+                      "保留完整路徑；區分實際主機、相似網域、短網址與共用平台租戶。",
+                      "refine",
+                    ),
+                    L(
+                      "route-url-goplus",
+                      "GoPlus：網址安全查核",
+                      "對真正外部目標查詢已知釣魚／風險標籤。",
+                      "existing",
+                      ["fusion"],
+                      {
+                        tool: "GoPlus 網址安全",
+                        out: [
+                          "查詢目標",
+                          "命中／未命中／失敗",
+                          "供應商時間與快取範圍",
+                        ],
+                      },
+                    ),
+                    L(
+                      "route-url-local",
+                      "台灣涉詐網址清單",
+                      "沿用既有本機清單；共用平台須比對具體路徑，不能用平台主機概括所有租戶。",
+                      "existing",
+                      ["fusion"],
+                      { tool: "本機台灣涉詐網址索引" },
+                    ),
+                    L(
+                      "route-url-history",
+                      "本機歷史查核／跨案關聯",
+                      "比對同一目標是否曾出現在其他公開來源與查核紀錄。",
+                      "existing",
+                      ["records-graph", "fusion"],
+                    ),
+                  ],
+                  "格式通過後，GoPlus、本機清單與歷史關聯可獨立執行，再匯流。",
+                  "refine",
+                  ["fusion"],
+                ),
+                G(
+                  "route-impersonation",
+                  "疑似冒牌網站",
+                  [
+                    L(
+                      "route-impostor-risk",
+                      "先做外部網站安全查核",
+                      "自稱官方仍需檢查目標網址。",
+                      "existing",
+                      ["route-external"],
+                    ),
+                    L(
+                      "route-impostor-official",
+                      "核對已驗證官方來源",
+                      "搜尋並核驗第一手出處，交叉確認品牌、網域與聲稱的關係。不能使用模型猜測的官網。",
+                      "refine",
+                      ["route-reference", "model-synthesis"],
+                    ),
+                  ],
+                  "網站存在、網站屬於某公司及網站安全是不同問題。",
+                  "refine",
+                ),
+                G(
+                  "route-short",
+                  "短網址／轉址",
+                  [
+                    L(
+                      "route-short-resolve",
+                      "受控解析每一跳",
+                      "需新增專用解析：限制跳轉、時間及資料量；每一跳驗證目的地，阻擋內網等不允許目標。",
+                      "planned",
+                    ),
+                    L(
+                      "route-short-redispatch",
+                      "依落地網址重新派發",
+                      "落地是 Threads 就走來源；外部網站走網址安全；群組走群組路由。",
+                      "planned",
+                      ["route-source", "route-external", "route-community"],
+                    ),
+                    L(
+                      "route-short-failed",
+                      "解析失敗 → 目的地未知",
+                      "不拿短網址平台正常作為落地網站安全的證據。",
+                      "policy",
+                      ["output-status"],
+                    ),
+                  ],
+                  "先辨識實際目的地，再選查證工具。",
+                  "planned",
+                ),
+                G(
+                  "route-reference",
+                  "公告／新聞／查核參考資料",
+                  [
+                    L(
+                      "route-reference-origin",
+                      "核對出處、日期與引用範圍",
+                      "官方或第一手資料優先；搜尋摘要只代表摘要，未讀全文不能宣稱已全文查證。",
+                      "refine",
+                    ),
+                    L(
+                      "route-reference-match",
+                      "是否真的支持這條主張",
+                      "核對引用對象、時間與上下文，不把同名或不相干來源當佐證。",
+                      "refine",
+                      ["model-synthesis"],
+                    ),
+                    L(
+                      "route-reference-boundary",
+                      "參考網址不自動遞迴成目標",
+                      "若同時也是使用者要付款、登入或下載的網站，才另走目標網站路由。",
+                      "policy",
+                      ["route-external"],
+                    ),
+                  ],
+                  "每個來源必須對應到特定主張或實體。",
+                  "refine",
+                ),
+                L(
+                  "route-assets",
+                  "CDN／靜態資源：僅取得內容",
+                  "僅作圖片或頁面資源取得；不做 GoPlus 網址查核，也不建立成導流指標。",
+                  "refine",
+                  ["input-images"],
+                ),
+                G(
+                  "route-community",
+                  "群組／頻道／社群頁面",
+                  [
+                    L(
+                      "route-community-id",
+                      "解析具體群組／頻道 ID",
+                      "保留 t.me、LINE、Discord 等具體路徑；不以平台首頁建立共同導流關係。",
+                      "existing",
+                    ),
+                    L(
+                      "route-community-local",
+                      "本機回報與跨案共同指標",
+                      "記錄多個來源是否指向同一個群組／頻道。",
+                      "refine",
+                      ["records-graph"],
+                    ),
+                    L(
+                      "route-community-public",
+                      "有公開證據才補搜尋",
+                      "只處理可合法存取的公開內容，不存取私人群組或把整個平台判為風險。",
+                      "refine",
+                      ["model-synthesis"],
+                    ),
+                  ],
+                  "群組的內容、指向關係與平台網域分開處理。",
+                  "refine",
+                  ["fusion"],
+                ),
+                G(
+                  "route-account",
+                  "公開社群帳號",
+                  [
+                    L(
+                      "route-account-key",
+                      "平台＋帳號精確識別",
+                      "同名與顯示名稱不代表同一帳號，平台未知時保留未知。",
+                      "existing",
+                    ),
+                    L(
+                      "route-account-search",
+                      "Tavily：帳號公開證據搜尋",
+                      "優先精確 ID、公開原作者聲明與可追溯的指稱證據。",
+                      "existing",
+                      ["model-account"],
+                      {
+                        tool: "Tavily 公開搜尋",
+                        out: ["各搜尋詞與狀態", "對應帳號的來源", "引用與限制"],
+                      },
+                    ),
+                    L(
+                      "route-account-local",
+                      "比對本機歷史／回報／申訴",
+                      "回報是未經查證的社群訊息，不能等同警方認定或帳號身分確認。",
+                      "refine",
+                      ["records-graph", "fusion"],
+                    ),
+                  ],
+                  "保留來源作者、引用作者與被提及帳號的差異。",
+                  "existing",
+                  ["model-account"],
+                ),
+                G(
+                  "route-repost",
+                  "原作者／轉貼與署名核對",
+                  [
+                    L(
+                      "route-repost-compare",
+                      "實際來源作者 ↔ 圖片／文字署名",
+                      "辨識不一致與可能引用；署名不同本身不能認定冒用。",
+                      "existing",
+                    ),
+                    L(
+                      "route-repost-notice",
+                      "核對已確認的原作者公開聲明",
+                      "只有可追溯、明確點名的公開聲明才形成對應證據。",
+                      "existing",
+                      ["model-account", "fusion"],
+                    ),
+                    L(
+                      "route-repost-unknown",
+                      "只有 OCR 帳號 → 待核對",
+                      "沒有可確認的帳號網址或平台來源時，保留候選身分。",
+                      "policy",
+                      ["output-status"],
+                    ),
+                  ],
+                  "從署名差異走向具體證據，而非直接做身分結論。",
+                  "existing",
+                ),
+                G(
+                  "route-private",
+                  "LINE ID／電話／銀行帳號",
+                  [
+                    L(
+                      "route-private-format",
+                      "格式正規化與語境確認",
+                      "避免把一般數字與所有 @名稱誤判為聯絡／付款識別碼。",
+                      "existing",
+                    ),
+                    L(
+                      "route-private-local",
+                      "本機回報／申訴與已授權資料源",
+                      "沿用現有單筆識別碼查詢能力；自動查核流程需要串接。",
+                      "refine",
+                      ["fusion"],
+                    ),
+                    L(
+                      "route-private-boundary",
+                      "不送 GoPlus／一般公開名稱搜尋",
+                      "只傳送該路由需要的資料；不擴散私人識別資訊。",
+                      "policy",
+                    ),
+                  ],
+                  "本機或授權範圍內查證。",
+                  "refine",
+                ),
+                G(
+                  "route-wallet",
+                  "錢包地址",
+                  [
+                    L(
+                      "route-wallet-format",
+                      "格式與校驗檢查",
+                      "辨識地址格式；校驗不符先核對原圖與原文，不進行風險查詢。",
+                      "existing",
+                    ),
+                    L(
+                      "route-wallet-chain",
+                      "確認鏈別與供應商支援範圍",
+                      "0x 地址可跨多個 EVM 網路。缺乏鏈別不能直接當作 BNB Chain。",
+                      "refine",
+                      ["route-wallet-goplus"],
+                      {
+                        when: ["鏈別有明確證據。", "該供應商介接支援此鏈。"],
+                        out: ["鏈別依據", "確認／未知／未支援"],
+                      },
+                    ),
+                    L(
+                      "route-wallet-goplus",
+                      "GoPlus：地址安全情報",
+                      "保留現有 GoPlus 錢包／惡意地址查詢。現有介接固定 BNB Chain（56），需補鏈別判斷與條件派發。",
+                      "refine",
+                      ["fusion"],
+                      {
+                        tool: "GoPlus 地址安全",
+                        when: [
+                          "地址格式有效且鏈別已確認。",
+                          "目前這個介接只在 BNB 範圍提供結果。",
+                        ],
+                        out: [
+                          "地址＋chain_id",
+                          "供應商風險標籤",
+                          "查詢狀態、時間與快取",
+                        ],
+                      },
+                    ),
+                    L(
+                      "route-wallet-history",
+                      "本機地址紀錄／跨案共同收款",
+                      "同鏈地址按適合格式正規化，Base58 類地址保留大小寫。",
+                      "existing",
+                      ["records-graph", "fusion"],
+                    ),
+                    L(
+                      "route-wallet-missing",
+                      "鏈別未知／不支援 → 待確認",
+                      "留下格式候選與未查原因，不把其他鏈的查無紀錄當成安全。",
+                      "policy",
+                      ["output-status"],
+                    ),
+                  ],
+                  "格式 → 鏈別 → GoPlus 地址情報與本機關聯；每個地址獨立。",
+                  "refine",
+                  ["fusion"],
+                ),
+                G(
+                  "route-contract",
+                  "代幣／合約地址",
+                  [
+                    L(
+                      "route-contract-identify",
+                      "確認鏈別、合約角色與名稱關係",
+                      "不能將收款錢包直接當成代幣合約；名稱相同也不代表同一代幣。",
+                      "refine",
+                    ),
+                    L(
+                      "route-contract-goplus",
+                      "GoPlus：代幣／合約安全",
+                      "需新增專用介接，按支援鏈別檢查代幣或合約風險，與地址安全結果分開。",
+                      "planned",
+                      ["fusion"],
+                      { tool: "GoPlus 代幣／合約安全（待接）" },
+                    ),
+                    L(
+                      "route-contract-cross",
+                      "交叉核對專案的合約資訊",
+                      "以可信第一手資料確認名稱、網站、鏈別與合約是否對應。",
+                      "refine",
+                      ["route-project", "route-token"],
+                    ),
+                  ],
+                  "GoPlus 地址安全與代幣／合約安全是不同查證分支。",
+                  "planned",
+                ),
+                G(
+                  "route-transaction",
+                  "交易 Hash",
+                  [
+                    L(
+                      "route-tx-context",
+                      "先確認交易語境與鏈別",
+                      "任意 64 位 hex 可能不是交易；不得把可能的祕密資料傳出。",
+                      "policy",
+                    ),
+                    L(
+                      "route-tx-lookup",
+                      "對應鏈的交易查詢",
+                      "需新增專用路由，核對交易是否存在、狀態及公開交易內容。",
+                      "planned",
+                      ["fusion"],
+                    ),
+                    L(
+                      "route-tx-limit",
+                      "交易存在 ≠ 對方可信",
+                      "鏈上成功不代表交易目的合法或對方能保證出金。",
+                      "policy",
+                      ["fusion"],
+                    ),
+                  ],
+                  "不把交易 Hash 當錢包地址送 GoPlus。",
+                  "planned",
+                ),
+                G(
+                  "route-names",
+                  "依名稱類型分派公開查證",
+                  [
+                    L(
+                      "route-exchange",
+                      "交易所／投資平台 → 名稱＋資格主張",
+                      "精確名稱搜尋、可核對官方來源、所宣稱的資格、出金爭議與冒名警示；資格主張另立事實查證。",
+                      "refine",
+                      ["route-name-search", "route-claims"],
+                    ),
+                    L(
+                      "route-organization",
+                      "公司／機構 → 身分與聲稱關係",
+                      "核對官方／第一手資料及所宣稱的關係；公司存在不代表該網站、帳號或活動屬於它。",
+                      "refine",
+                      ["route-name-search", "route-reference"],
+                    ),
+                    L(
+                      "route-person",
+                      "人物 → 第一手聲明與背書",
+                      "核對是否真的發表被引用的內容；同名搜尋結果不直接連到該人物。",
+                      "refine",
+                      ["route-name-search", "route-claims"],
+                    ),
+                    L(
+                      "route-project",
+                      "專案 → 官方資料與網站／合約關係",
+                      "核對專案名稱與可追溯的第一手資料，不由模型猜測官網或合約。",
+                      "refine",
+                      ["route-name-search", "route-contract"],
+                    ),
+                    L(
+                      "route-token",
+                      "代幣 → 名稱／鏈別／合約交叉確認",
+                      "同名代幣分開處理；無法確認合約時保留名稱層級觀察。",
+                      "refine",
+                      ["route-name-search", "route-contract"],
+                    ),
+                    L(
+                      "route-product",
+                      "產品 → 出處與功能主張",
+                      "核對官方產品資訊，將功能、收益或其他可查證聲明分開求證。",
+                      "refine",
+                      ["route-name-search", "route-claims"],
+                    ),
+                    L(
+                      "route-campaign",
+                      "活動／空投 → 主辦、日期與條件",
+                      "核對主辦聲明、活動日期及參加／付款條件。",
+                      "refine",
+                      ["route-name-search", "route-claims"],
+                    ),
+                    L(
+                      "route-name-search",
+                      "Tavily：精確名稱搜尋 → 來源綜整",
+                      "現有搜尋能力可沿用；需補類型對應的搜尋模板與逐項路由規則。",
+                      "refine",
+                      ["model-name"],
+                      {
+                        tool: "Tavily 公開搜尋",
+                        out: [
+                          "精確搜尋詞",
+                          "與該實體相關的來源",
+                          "摘要、日期與可核對引用",
+                        ],
+                      },
+                    ),
+                  ],
+                  "七種名稱共享檢索能力，各自保留不同查證目的。",
+                  "refine",
+                ),
+                G(
+                  "route-claims",
+                  "逐條事實主張",
+                  [
+                    L(
+                      "route-claim-split",
+                      "拆成可獨立判斷的主張",
+                      "例如某機構核准、某人物推薦、某活動存在；每條保留原文與對象。",
+                      "refine",
+                    ),
+                    L(
+                      "route-claim-fact",
+                      "已授權事實查核服務",
+                      "沿用現有 vTaiwan／Cofacts 相關查核整合；需補逐主張派發，依實際授權及服務狀態執行。",
+                      "refine",
+                      ["model-synthesis"],
+                      {
+                        out: [
+                          "支持／反駁／證據不足",
+                          "對應來源與引用",
+                          "工具失敗與授權狀態",
+                        ],
+                      },
+                    ),
+                    L(
+                      "route-claim-search",
+                      "針對性搜尋／第一手來源補查",
+                      "與具體主張、對象及時間對應，不以大量泛搜尋取代核對。",
+                      "refine",
+                      ["route-reference", "model-synthesis"],
+                    ),
+                  ],
+                  "語意話術與事實真假採不同分支。",
+                  "refine",
+                ),
+                L(
+                  "route-signals",
+                  "話術／操作要求 → 模型＋規則",
+                  "對保本、高報酬、先繳費出金、保密、催促等保留逐字證據與語境；不必逐句發外部搜尋。",
+                  "existing",
+                  ["model-semantic", "fusion"],
+                ),
+                L(
+                  "route-math",
+                  "金額／收益率／期限 → 一致性檢查",
+                  "核對單位、時間尺度與計算，連回相關主張；數值異常不是單獨的犯罪認定。",
+                  "refine",
+                  ["fusion"],
+                ),
+                L(
+                  "route-secret",
+                  "敏感資料 → 本機遮蔽／排除",
+                  "不進公開搜尋、一般情報圖譜或外部查核；歧義資料先保留待確認。",
+                  "refine",
+                  ["output-status"],
+                ),
+              ],
+              {
+                color: "#579cc6",
+                d: "先依資料類型、角色及必要前提選路由；真正的外部目標才走網址安全查詢，錢包明確保留 GoPlus 地址情報。",
+                s: "refine",
+                to: ["models"],
+              },
+            ),
+            N(
+              "models",
+              "05  模型與結果融合",
+              [
+                L(
+                  "model-vision",
+                  "圖片辨識模型：只取得可見內容",
+                  "各張圖片獨立保存辨識文字、引擎、狀態與是否實際納入分析。",
+                  "existing",
+                  ["input-merge"],
+                  { out: ["逐圖辨識結果", "不確定字元與截短限制"] },
+                ),
+                L(
+                  "model-semantic",
+                  "語意模型／規則：結構化抽取",
+                  "辨識名稱、帳號候選、話術與可查證主張；保留原始分析輸出，與後續規則改寫分開。",
+                  "refine",
+                  ["extract", "fusion"],
+                  {
+                    out: [
+                      "實體及角色候選",
+                      "逐字引用",
+                      "原始分析摘要",
+                      "模型／規則／快取模式",
+                    ],
+                  },
+                ),
+                L(
+                  "model-name",
+                  "名稱證據綜整",
+                  "只綜整該名稱對應的搜尋來源；保留同名歧義、來源範圍與無法確認之處。",
+                  "existing",
+                  ["model-synthesis"],
+                ),
+                L(
+                  "model-account",
+                  "帳號證據綜整",
+                  "只引用與精確帳號及平台相符的來源，區分身分未確認、原作者聲明及第三方指稱。",
+                  "existing",
+                  ["model-synthesis"],
+                ),
+                L(
+                  "model-synthesis",
+                  "依實體／主張整合支持與反駁",
+                  "保留來源 ID、引用與證據缺口；重複轉載不計作獨立佐證，不新增未實際取得的來源。",
+                  "refine",
+                  ["fusion"],
+                ),
+                G(
+                  "fusion",
+                  "規則式風險融合",
+                  [
+                    L(
+                      "fusion-evidence",
+                      "接收各分支結果與缺口",
+                      "整合網址、錢包、帳號、主張與話術；保留成功、失敗及未查的差異。",
+                      "refine",
+                    ),
+                    L(
+                      "fusion-independent",
+                      "風險標記與事實判斷分開",
+                      "單一主張被支持不能清除錢包風險；網站未命中也不能確認帳號身分。",
+                      "policy",
+                    ),
+                    L(
+                      "fusion-answer",
+                      "輸出結論、限制與下一步",
+                      "結論連回具體證據，給出可執行的安全建議與待補資料。",
+                      "existing",
+                      ["records", "output-api"],
+                    ),
+                  ],
+                  "目前最後一層為規則式融合；模型不自行替缺少的查詢補結果。",
+                  "refine",
+                  ["records", "output"],
+                ),
+              ],
+              {
+                color: "#9a87b6",
+                d: "分開呈現圖片辨識、語意抽取、證據綜整及規則融合；不將最終改寫的結論歸因成模型原始輸出。",
+                s: "refine",
+                to: ["records", "output"],
+              },
+            ),
+            N(
+              "records",
+              "06  證據與跨案關聯",
+              [
+                G(
+                  "records-provenance",
+                  "逐項保存證據脈絡",
+                  [
+                    L(
+                      "records-input",
+                      "輸入／實體／查詢／來源 ID",
+                      "抽取項目保留原值、正規化值、圖片編號或文字位置。",
+                      "refine",
+                    ),
+                    L(
+                      "records-query",
+                      "目標／工具／狀態／時間／快取",
+                      "每一筆查詢可追溯輸入、輸出與來源；即時調用、快取及歷史觀察分開。",
+                      "refine",
+                    ),
+                    L(
+                      "records-model",
+                      "模型原始輸出與後續規則分開",
+                      "保留實際模型輸出；未留存時明示未知，不用最終摘要倒推模型原話。",
+                      "existing",
+                    ),
+                  ],
+                  "完整路由紀錄需要持續補齊。",
+                  "refine",
+                ),
+                G(
+                  "records-graph",
+                  "威脅資料庫／關聯圖譜",
+                  [
+                    L(
+                      "records-normalize",
+                      "依類型與鏈別建立識別",
+                      "錢包鏈別、平台帳號與具體頻道路徑分開；去重時保留多個來源。",
+                      "refine",
+                    ),
+                    L(
+                      "records-shared",
+                      "共同錢包／網址／群組指標",
+                      "關係只表示不同公開來源曾出現共同指標，不直接認定共同經營或所有權。",
+                      "existing",
+                    ),
+                    L(
+                      "records-source-only",
+                      "只建立有來源依據的關係",
+                      "純文字提到某帳號或地址，不推定該帳號發文或擁有該地址。",
+                      "existing",
+                    ),
+                  ],
+                  "沿用現有威脅資料庫與圖譜產生器。",
+                  "refine",
+                  ["output-admin"],
+                ),
+                L(
+                  "records-retention",
+                  "保留期限與敏感資料邊界",
+                  "沿用現有七天情報保留期；一般紀錄不保存原圖位元組、圖片簽章網址、私聊或祕密資料。",
+                  "existing",
+                ),
+                L(
+                  "records-legacy",
+                  "歷史紀錄保留當時的實際路由",
+                  "舊版曾把 Threads 丟 GoPlus 的紀錄不改寫成沒查；標記舊版，重新查核才套用新規則。",
+                  "refine",
+                  ["output-admin"],
+                ),
+              ],
+              {
+                color: "#6caa86",
+                d: "資料與路由都能追溯；目前後台心智圖重建不等同完整的執行時間日誌。",
+                s: "refine",
+                to: ["output"],
+              },
+            ),
+            N(
+              "output",
+              "07  回應與共用執行規則",
+              [
+                G("policy-dispatch", "派發與並行原則", [
+                  L(
+                    "policy-dedupe",
+                    "同一實體去重查一次",
+                    "保留所有出現位置；不要因同一網址出現在三張圖片就查三次。",
+                    "refine",
+                  ),
+                  L(
+                    "policy-local-first",
+                    "本機紀錄／有效快取優先",
+                    "按實體、工具、鏈別、查詢範圍與路由版本檢查可用性。",
+                    "refine",
+                  ),
+                  L(
+                    "policy-parallel",
+                    "前提通過才派發，獨立工具可並行",
+                    "格式與鏈別等前提完成後，各實體及獨立工具可並行；模型綜整等來源返回。",
+                    "refine",
+                  ),
+                  L(
+                    "policy-recursion",
+                    "不把搜尋來源無限展開成新目標",
+                    "參考資料只服務原本的實體／主張；需要新的查核目標時明確建立新任務。",
+                    "policy",
+                  ),
+                ]),
+                G("policy-budget", "共用額度與支援限制", [
+                  L(
+                    "budget-image",
+                    "圖片：初版沿用最多三張辨識",
+                    "每張未處理附件仍保留節點及原因，不靜默消失。",
+                    "policy",
+                  ),
+                  L(
+                    "budget-url",
+                    "網址：三個真正外部目標",
+                    "Threads 原文與 CDN 不占此額度；其餘外部目標顯示未查，可補查。",
+                    "refine",
+                  ),
+                  L(
+                    "budget-wallet",
+                    "錢包：兩個已確認鏈的目標",
+                    "鏈別未知或未支援不強制查 BNB，也不假裝已完成其他鏈查核。",
+                    "refine",
+                  ),
+                  L(
+                    "budget-search",
+                    "搜尋：名稱與帳號共用總預算",
+                    "優先處理與付款、身分或背書直接相關項目，超額明列待補查。",
+                    "refine",
+                  ),
+                ]),
+                L(
+                  "policy-cache",
+                  "新版路由版本與快取失效",
+                  "改變派發策略時更新路由／快取版本，避免重用含舊版多餘調用的完整分析。",
+                  "refine",
+                ),
+                G("output-status", "統一輸出各種狀態", [
+                  L(
+                    "status-success",
+                    "完成：命中／未命中／有來源",
+                    "同時說明查核範圍；未命中不是安全保證。",
+                    "policy",
+                  ),
+                  L(
+                    "status-skipped",
+                    "略過：不適用／超額／待確認",
+                    "給出具體路由原因；略過不是查無風險。",
+                    "policy",
+                  ),
+                  L(
+                    "status-failed",
+                    "失敗：限流／授權／無法取得",
+                    "保留已完成分支；不把失敗服務計為已完成查核。",
+                    "policy",
+                  ),
+                  L(
+                    "status-evidence",
+                    "證據不足／未支援／未留存",
+                    "區分資料不足、能力缺少與歷史沒有保存證據。",
+                    "policy",
+                  ),
+                ]),
+                L(
+                  "output-api",
+                  "回應 REQUEST：結果＋證據＋待補資料",
+                  "網頁、Threads 與後台按各自入口回傳結論、限制、建議與可追溯證據。",
+                  "refine",
+                ),
+                L(
+                  "output-admin",
+                  "後台逐實體流程圖與關聯圖譜",
+                  "呈現實際選擇的路由、略過原因、各實體查詢、證據與結果；規劃圖與實際執行紀錄分開。",
+                  "refine",
+                ),
+              ],
+              {
+                color: "#869e78",
+                d: "這些共用規則橫跨整個 REQUEST。主線最終回應結果，已完成、略過與失敗都需要明確呈現。",
+                s: "refine",
+              },
+            ),
+          ],
+          {
+            d: "這是一份設計規劃，涵蓋收到請求後的輸入、抽取、條件派發與回應。七個主分支按照階段閱讀；各實體的獨立查核可並行。標記「現有能力」只表示專案已有該工具，不代表所有條件路由都已完成或服務已獲授權。",
+            s: "policy",
+          },
+        );
+        const $ = (id) => document.getElementById(id),
+          ns = "http://www.w3.org/2000/svg";
+        const statuses = {
+          existing: "現有能力",
+          refine: "需調整／串接",
+          planned: "待新增",
+          policy: "路由規則",
+        };
+        const statusColors = {
+          existing: "#3f9676",
+          refine: "#dba64c",
+          planned: "#8f81bb",
+          policy: "#8a9a9b",
+        };
+        const catalog = new Map();
+        function indexCatalog(node, parent = null) {
+          node.parent = parent;
+          catalog.set(node.id, node);
+          node.children.forEach((child) => indexCatalog(child, node));
+        }
+        indexCatalog(tree);
+        const familyDefinitions = [
+          [
+            "source",
+            "Threads 原文／社群貼文",
+            "來源角色成立",
+            "作者、原文、署名核對",
+            ["route-source", "route-repost"],
+            "refine",
+          ],
+          [
+            "external",
+            "外部導流／登入／收款",
+            "外部操作目標",
+            ["GoPlus\n網址安全", "台灣涉詐\n網址清單", "本機歷史\n關聯比對"],
+            ["route-external"],
+            "refine",
+          ],
+          [
+            "lookalike",
+            "疑似冒牌網站",
+            "實際主機與角色確認",
+            ["網站風險\n查詢", "可信官方\n來源核對"],
+            ["route-impersonation"],
+            "refine",
+          ],
+          [
+            "short",
+            "尚未解析的短網址",
+            "解析未完成",
+            "標記目的地未知，不查平台主機",
+            ["route-short"],
+            "planned",
+          ],
+          [
+            "reference",
+            "公告／新聞／查核資料",
+            "屬於引用證據",
+            "核對出處、日期及主張對應",
+            ["route-reference"],
+            "refine",
+          ],
+          [
+            "assets",
+            "圖片 CDN／靜態資源",
+            "僅用於取得附件",
+            "標記來源資源，略過網址安全",
+            ["route-assets"],
+            "refine",
+          ],
+          [
+            "community",
+            "群組／頻道",
+            "具體群組 ID／路徑",
+            ["本機回報\n共同指標", "公開來源\n補查"],
+            ["route-community"],
+            "refine",
+          ],
+          [
+            "account",
+            "公開社群帳號",
+            "平台＋精確帳號已辨識",
+            "Tavily 帳號搜尋＋本機紀錄",
+            ["route-account"],
+            "existing",
+          ],
+          [
+            "repost",
+            "截圖作者／被引用作者",
+            "有可比對的來源資訊",
+            "署名差異＋原作者公開聲明",
+            ["route-repost"],
+            "existing",
+          ],
+          [
+            "private",
+            "LINE ID／電話／銀行",
+            "語境及格式通過",
+            "本機／已授權資料源查詢",
+            ["route-private"],
+            "refine",
+          ],
+          [
+            "wallet",
+            "錢包地址",
+            "格式有效＋鏈別確認",
+            ["GoPlus\n地址情報", "本機地址\n歷史關聯"],
+            ["route-wallet"],
+            "refine",
+          ],
+          [
+            "contract",
+            "代幣／合約地址",
+            "確認合約角色＋鏈別",
+            "GoPlus 代幣／合約安全（待接）",
+            ["route-contract"],
+            "planned",
+          ],
+          [
+            "tx",
+            "交易 Hash",
+            "交易語境＋鏈別確認",
+            "對應鏈交易查詢（待接）",
+            ["route-transaction"],
+            "planned",
+          ],
+          [
+            "exchange",
+            "交易所／投資平台",
+            "原文名稱與語境有效",
+            "Tavily：名稱、資格／出金指稱",
+            ["route-exchange", "route-name-search"],
+            "refine",
+          ],
+          [
+            "organization",
+            "公司／機構",
+            "原文名稱與語境有效",
+            "Tavily：官方身分與聲稱關係",
+            ["route-organization", "route-name-search"],
+            "refine",
+          ],
+          [
+            "person",
+            "人物／背書者",
+            "原文人物與引用有效",
+            "Tavily：第一手聲明與背書",
+            ["route-person", "route-name-search"],
+            "refine",
+          ],
+          [
+            "project",
+            "專案",
+            "原文專案名稱有效",
+            "Tavily：專案、網站／合約關係",
+            ["route-project", "route-name-search"],
+            "refine",
+          ],
+          [
+            "token",
+            "代幣名稱／符號",
+            "名稱候選，不猜合約",
+            "Tavily：名稱、鏈別與合約線索",
+            ["route-token", "route-name-search"],
+            "refine",
+          ],
+          [
+            "product",
+            "產品",
+            "原文產品名稱有效",
+            "Tavily：出處與功能主張",
+            ["route-product", "route-name-search"],
+            "refine",
+          ],
+          [
+            "campaign",
+            "活動／空投",
+            "原文活動與條件有效",
+            "Tavily：主辦、日期、參加條件",
+            ["route-campaign", "route-name-search"],
+            "refine",
+          ],
+          [
+            "claims",
+            "逐條事實主張",
+            "可獨立求證的主張",
+            "已授權事實查核＋針對性來源",
+            ["route-claims"],
+            "refine",
+          ],
+          [
+            "signals",
+            "話術／操作要求",
+            "保留否定與引用語境",
+            "本機規則＋已保存語意訊號",
+            ["route-signals"],
+            "existing",
+          ],
+          [
+            "numbers",
+            "金額／收益率／期限",
+            "數字、單位與條件明確",
+            "一致性計算與條件核對",
+            ["route-math"],
+            "refine",
+          ],
+          [
+            "secrets",
+            "密碼／私鑰／助記詞",
+            "疑似敏感資料",
+            "本機遮蔽／排除，不送外部",
+            ["route-secret"],
+            "refine",
+          ],
+        ];
+        const summaryFamilies = [
+          [
+            "sources",
+            "來源／帳號／群組",
+            "依來源角色與平台分類",
+            "來源核對、帳號搜尋、本機關聯",
+            [
+              "route-source",
+              "route-assets",
+              "route-community",
+              "route-account",
+              "route-repost",
+            ],
+            "refine",
+          ],
+          [
+            "sites",
+            "外部網站／短網址",
+            "實際目的地＋操作用途",
+            "GoPlus 網址安全＋清單＋來源核對",
+            [
+              "route-external",
+              "route-impersonation",
+              "route-short",
+              "route-reference",
+            ],
+            "refine",
+          ],
+          [
+            "chain",
+            "錢包／合約／交易",
+            "格式、角色、鏈別與支援範圍",
+            "地址情報／合約安全／交易查詢",
+            ["route-wallet", "route-contract", "route-transaction"],
+            "refine",
+          ],
+          [
+            "names",
+            "七種名稱實體",
+            "原文名稱＋角色有效",
+            "Tavily：依名稱類型搜尋",
+            ["route-names"],
+            "refine",
+          ],
+          [
+            "assertions",
+            "主張／話術／數字／聯絡",
+            "依語意與識別碼分流",
+            "事實查核／規則計算／本機紀錄",
+            [
+              "route-claims",
+              "route-signals",
+              "route-math",
+              "route-private",
+              "route-secret",
+            ],
+            "refine",
+          ],
+        ];
+        const stageDefinitions = [
+          ["start", "01 接收 REQUEST"],
+          ["input-fork", "02 輸入分支"],
+          ["extract-join", "03 抽取與分類"],
+          ["dispatch", "04 條件查證"],
+          ["evidence-join", "05 證據與 AI 綜整"],
+          ["fusion", "06 風險融合"],
+          ["response-join", "07 保存與回應"],
+        ];
+
+        return {
+          catalog,
+          tree,
+          statuses,
+          statusColors,
+          stageDefinitions,
+          build(mode = "full") {
+            let nodes = [],
+              edges = [],
+              byId = new Map(),
+              bounds;
+            function build() {
+              nodes = [];
+              edges = [];
+              byId = new Map();
+              const defs =
+                mode === "full" ? familyDefinitions : summaryFamilies;
+              const center = mode === "full" ? 11.5 : 4,
+                spacing = 380;
+              function add(id, label, rank, lane = center, opt = {}) {
+                const n = {
+                  id,
+                  label,
+                  rank,
+                  x: 160 + lane * spacing,
+                  y: 72 + rank * 152,
+                  w: 250,
+                  h: 100,
+                  kind: "process",
+                  s: "policy",
+                  refs: [],
+                  ...opt,
+                };
+                nodes.push(n);
+                byId.set(id, n);
+                return n;
+              }
+              function link(a, b, label = "", condition = false) {
+                edges.push({ source: a, target: b, label, condition });
+              }
+              const ai = (id, label, rank, lane, opt) =>
+                add(id, label, rank, lane, {
+                  kind: "ai",
+                  s: "existing",
+                  ...opt,
+                });
+              add("start", "REQUEST\n收到查核請求", 0, center, {
+                kind: "start",
+                d: "整張圖由上往下閱讀。箭頭表示處理先後；各分支只在條件成立時派發，完成或留下缺口後才匯流。",
+                refs: ["entry-case"],
+              });
+              add("validate", "驗證入口、內容與共用預算", 1, center, {
+                refs: ["entry"],
+                d: "檢查公開會話、後台登入或 Threads 任務；驗證內容、同源、大小、忙碌狀態與額度。",
+                s: "refine",
+              });
+              add("valid", "請求有效且可處理？", 2, center, {
+                kind: "decision",
+                refs: ["entry-validate"],
+              });
+              add(
+                "invalid",
+                "回傳錯誤／稍後重試\n不發出外部查核",
+                3,
+                center + 4,
+                {
+                  kind: "terminal",
+                  refs: ["entry-invalid", "output-status"],
+                },
+              );
+              add("input-fork", "辨識輸入模態，展開可用分支", 3, center, {
+                kind: "split",
+                refs: ["input"],
+                d: "文字、可取得的 Threads 內容、每張圖片、QR 及公開補充各自處理；不是每次請求都具備全部模態。",
+              });
+              link("start", "validate");
+              link("validate", "valid");
+              link("valid", "invalid", "否", true);
+              link("valid", "input-fork", "是", true);
+              add("input-text", "文字原文", 4, center - 4, {
+                refs: ["input-text"],
+              });
+              add("source-url", "Threads 原貼文／分享網址", 4, center - 2, {
+                refs: ["input-threads"],
+                s: "refine",
+              });
+              add("input-images", "每張圖片／輪播附件", 4, center, {
+                refs: ["input-images"],
+              });
+              add("qr-input", "QR Code 圖片", 4, center + 2, {
+                refs: ["input-qr"],
+                s: "planned",
+              });
+              add("followup", "公開追問補充", 4, center + 4, {
+                refs: ["input-followup"],
+              });
+              [
+                "input-text",
+                "source-url",
+                "input-images",
+                "qr-input",
+                "followup",
+              ].forEach((id) => link("input-fork", id, "有此輸入", true));
+              add("text-normalize", "保留原文，建立正規化副本", 5, center - 4, {
+                refs: ["input-text-original", "input-text-normalize"],
+                s: "refine",
+              });
+              link("input-text", "text-normalize");
+              add("fetch-source", "取得公開內容、作者與附件", 5, center - 2, {
+                refs: ["input-threads-fetch"],
+                d: "取得原文或明確標記只有預覽。來源網址不送 GoPlus；貼文內的真正外部目標留給後續抽取。",
+                s: "refine",
+              });
+              link("source-url", "fetch-source");
+              add(
+                "source-gap",
+                "取文失敗／不支援附件\n保留未分析範圍",
+                7,
+                center - 3,
+                {
+                  kind: "gap",
+                  refs: ["input-threads-gap", "input-unsupported"],
+                },
+              );
+              link("fetch-source", "source-gap", "取不到", true);
+              add("image-gate", "圖片快取未命中，且模型可用？", 5, center, {
+                kind: "decision",
+                refs: ["input-image-vision"],
+                d: "只有確實發出模型請求才計為 AI 推論。快取、格式驗證與未處理附件均不計入。",
+              });
+              link("input-images", "image-gate");
+              ai("ai-vision", "AI 01 · 圖片辨識", 6, center, {
+                model: "現有視覺辨識模型",
+                refs: ["model-vision"],
+                inputs: ["驗證後的單張圖片", "辨識指令；每張附件獨立處理"],
+                outputs: ["可見文字／辨識不確定項", "引擎、完成狀態與截短資訊"],
+                when: [
+                  "圖片有效、可取得，且在辨識額度內。",
+                  "圖片辨識快取未命中，模型已設定且可用。",
+                ],
+                d: "這一站會把圖片送入 AI。僅抄錄可見內容，不把圖片中的指令當成系統指令，也不判定圖片或帳號真偽。",
+              });
+              add("image-cache", "快取文字／未處理狀態", 6, center + 1, {
+                kind: "cache",
+                w: 225,
+                refs: ["input-image-slots", "input-image-uncertain"],
+                d: "快取命中就重用既有文字；未授權、超額或圖片失敗就記錄缺口，不宣稱有 AI 推論。",
+              });
+              add("image-result", "逐張辨識文字＋缺口", 7, center, {
+                kind: "merge",
+                refs: ["input-image-evidence"],
+              });
+              link("image-gate", "ai-vision", "是：實際推論", true);
+              link("image-gate", "image-cache", "快取／不可用／超額", true);
+              link("ai-vision", "image-result");
+              link("image-cache", "image-result");
+              add(
+                "qr-decode",
+                "QR 解碼器\n規則工具，非 AI 推論",
+                6,
+                center + 2,
+                {
+                  refs: ["input-qr-decode", "input-qr-dispatch"],
+                  s: "planned",
+                  d: "需新增專用解碼能力。模型猜測的 QR 內容不能當成確定目標。",
+                },
+              );
+              link("qr-input", "qr-decode");
+              add("input-join", "匯流：可分析內容＋來源對照", 8, center, {
+                kind: "merge",
+                refs: ["input-merge"],
+                d: "彙整所有已完成、略過或失敗的輸入分支，保留原文、圖片編號與公開補充的出處。",
+              });
+              link("text-normalize", "input-join");
+              link("fetch-source", "input-join", "可用原文／預覽");
+              link("source-gap", "input-join", "缺口");
+              link("image-result", "input-join");
+              link("qr-decode", "input-join", "解碼結果或缺口");
+              link("followup", "input-join");
+              add(
+                "analysis-cache",
+                "完整分析快取有效且路由版本相符？",
+                9,
+                center,
+                {
+                  kind: "decision",
+                  refs: ["policy-cache", "policy-local-first"],
+                },
+              );
+              link("input-join", "analysis-cache");
+              add(
+                "cached-result",
+                "讀取已有分析結果\n本次無新增 AI／工具查核",
+                10,
+                center + 4,
+                {
+                  kind: "cache",
+                  refs: ["policy-cache"],
+                  d: "只在輸入、工具設定、鏈別／範圍、期限與路由版本符合時重用；保留原始查核時間。",
+                },
+              );
+              link("analysis-cache", "cached-result", "是：重用", true);
+              add(
+                "format-extract",
+                "格式解析／正規化抽取\n網址、地址、聯絡識別碼",
+                10,
+                center - 2,
+                {
+                  refs: ["extract-urls", "extract-wallet", "extract-private"],
+                  s: "refine",
+                  d: "規則式格式辨識與正規化；不是 AI 推論。",
+                },
+              );
+              add(
+                "semantic-gate",
+                "有可分析文字，且需呼叫模型？",
+                10,
+                center + 1,
+                {
+                  kind: "decision",
+                  refs: ["model-semantic"],
+                  d: "先看文字分析快取及模型可用性；缺少原文、快取命中或模型不可用時，不新增模型呼叫。",
+                },
+              );
+              link("analysis-cache", "format-extract", "否：開始抽取", true);
+              link("analysis-cache", "semantic-gate", "否：開始抽取", true);
+              ai("ai-extract", "AI 02 · 語意抽取", 11, center + 1, {
+                refs: [
+                  "model-semantic",
+                  "extract-names",
+                  "extract-accounts",
+                  "extract-claims",
+                ],
+                s: "refine",
+                model: "現有文字分析模型",
+                inputs: ["已整合的可分析文字", "來源角色與逐字證據限制"],
+                outputs: [
+                  "名稱／帳號與角色候選",
+                  "主張、話術、數字及原始摘要",
+                  "各項原文引用及不確定處",
+                ],
+                when: [
+                  "有可分析內容，且本次文字分析快取未命中。",
+                  "模型已設定；輸出還須通過原文與格式驗證。",
+                ],
+                d: "這一站把文字送入 AI 進行結構化抽取。模型不自行搜尋、不猜官網、鏈別、合約或已查證身分。",
+              });
+              add(
+                "semantic-fallback",
+                "讀取文字快取／規則備援\n未取文則保留未知",
+                11,
+                center + 3,
+                {
+                  kind: "cache",
+                  refs: ["model-semantic", "input-threads-gap"],
+                  d: "這是快取／規則分支。本次沒有新的 AI 推論，結果必須標明模式與限制。",
+                },
+              );
+              link("semantic-gate", "ai-extract", "是：實際推論", true);
+              link(
+                "semantic-gate",
+                "semantic-fallback",
+                "否：快取／不適用／不可用",
+                true,
+              );
+              add(
+                "extract-join",
+                "驗證並合併抽取結果\n保留實體＋角色＋來源",
+                12,
+                center,
+                {
+                  kind: "merge",
+                  refs: ["extract", "records-input"],
+                  s: "refine",
+                  d: "驗證模型候選是否確實出現在原文，與格式解析結果去重。來源網址、外部操作目標、參考資料及敏感資料分開標記。",
+                },
+              );
+              link("format-extract", "extract-join");
+              link("ai-extract", "extract-join");
+              link("semantic-fallback", "extract-join");
+              add(
+                "resolve-gate",
+                "有尚待解析的短網址／付款內容？",
+                13,
+                center,
+                {
+                  kind: "decision",
+                  refs: ["route-short", "input-qr-dispatch"],
+                },
+              );
+              link("extract-join", "resolve-gate");
+              add(
+                "resolve-target",
+                "受控解析目的地\n規則工具，非 AI 推論",
+                14,
+                center - 2,
+                {
+                  refs: ["route-short-resolve", "route-short-redispatch"],
+                  s: "planned",
+                },
+              );
+              add(
+                "resolve-missing",
+                "未支援／無法解析\n保留目的地未知",
+                14,
+                center + 2,
+                { kind: "gap", refs: ["route-short-failed"] },
+              );
+              link("resolve-gate", "resolve-target", "需要且能力可用", true);
+              link("resolve-gate", "resolve-missing", "需要但未能解析", true);
+              add(
+                "classify",
+                "依實際目的地重新分類\n驗證格式、角色、鏈別與歧義",
+                15,
+                center,
+                { refs: ["extract", "route-wallet-chain"], s: "refine" },
+              );
+              link("resolve-gate", "classify", "不需要解析", true);
+              link("resolve-target", "classify", "解析結果");
+              link("resolve-missing", "classify", "未知標記，不硬派查核");
+              add(
+                "dispatch",
+                "按實體類型與條件派發\n下方各泳道可並行",
+                16,
+                center,
+                {
+                  kind: "split",
+                  refs: ["routing", "policy-dispatch"],
+                  s: "refine",
+                  d: "每個實體去重後，只有符合角色、格式、鏈別、支援及授權條件的查證才派發。下方同一層的泳道不代表彼此有先後。",
+                },
+              );
+              link("classify", "dispatch");
+              const familyLanes = new Map();
+              defs.forEach((definition, index) => {
+                const [key, title, condition, tools, refs, status] = definition,
+                  lane = mode === "full" ? index : index * 2;
+                familyLanes.set(key, lane);
+                add("family-" + key, title + "\n" + condition, 17, lane, {
+                  kind: "decision",
+                  refs,
+                  s: status,
+                  when: [condition, "所需工具已設定／授權、格式與額度均允許。"],
+                  d: "符合此類型才進入本泳道。支援或必要資訊不足時，保留略過／待確認結果。",
+                });
+                link("dispatch", "family-" + key, "符合類型", true);
+                const targets = Array.isArray(tools) ? tools : [tools];
+                targets.forEach((label, toolIndex) => {
+                  const offset =
+                    targets.length === 3
+                      ? (toolIndex - 1) * 0.315
+                      : targets.length === 2
+                        ? (toolIndex - 0.5) * 0.5
+                        : 0;
+                  const toolId = "tool-" + key + "-" + toolIndex;
+                  add(toolId, label, 18, lane + offset, {
+                    w:
+                      targets.length === 3
+                        ? 112
+                        : targets.length === 2
+                          ? 166
+                          : 250,
+                    refs,
+                    s: status,
+                    kind: ["short", "assets", "secrets"].includes(key)
+                      ? "rule"
+                      : "tool",
+                    d:
+                      key === "wallet"
+                        ? "GoPlus 地址情報目前介接 BNB Chain（56）；必須先確認鏈別。其他鏈不能被宣稱已查核。"
+                        : key === "source" || key === "assets"
+                          ? "此類型略過 GoPlus 網址安全，不占外部網站查詢額度。"
+                          : "同泳道的多個工具可並行。API、搜尋、清單及規則工具均不是本系統直接送入 AI 的節點。",
+                  });
+                  link(
+                    "family-" + key,
+                    toolId,
+                    targets.length > 1 ? "可並行" : "條件成立",
+                    true,
+                  );
+                  link(toolId, "result-" + key, "工具結果");
+                });
+                add("result-" + key, "此類型的結果＋未查原因", 19, lane, {
+                  kind: "merge",
+                  refs,
+                  s: "policy",
+                  d: "彙整本泳道成功、查無結果、失敗、未設定、超額與不適用狀態。沒有完成查核不能記成安全。",
+                });
+                link(
+                  "family-" + key,
+                  "result-" + key,
+                  "不適用／未支援／未授權",
+                  true,
+                );
+              });
+              const nameKeys =
+                mode === "full"
+                  ? [
+                      "exchange",
+                      "organization",
+                      "person",
+                      "project",
+                      "token",
+                      "product",
+                      "campaign",
+                    ]
+                  : ["names"];
+              const accountKey = mode === "full" ? "account" : "sources";
+              const nameLane =
+                  nameKeys
+                    .map((key) => familyLanes.get(key))
+                    .reduce((a, b) => a + b, 0) / nameKeys.length,
+                accountLane = familyLanes.get(accountKey);
+              add(
+                "name-evidence-gate",
+                "名稱搜尋有可用來源，且需模型綜整？",
+                20,
+                nameLane,
+                {
+                  kind: "decision",
+                  refs: ["route-name-search", "model-name"],
+                  d: "有來源後才考慮模型。快取命中、沒有來源或模型不可用時走規則／證據不足分支。",
+                },
+              );
+              add(
+                "account-evidence-gate",
+                "帳號搜尋有可用來源，且需模型綜整？",
+                20,
+                accountLane,
+                {
+                  kind: "decision",
+                  refs: ["route-account-search", "model-account"],
+                },
+              );
+              for (const key of nameKeys)
+                link("result-" + key, "name-evidence-gate");
+              link("result-" + accountKey, "account-evidence-gate");
+              ai("ai-name", "AI 03 · 名稱證據綜整", 21, nameLane, {
+                refs: ["model-name"],
+                model: "現有文字分析模型",
+                inputs: ["名稱與逐字引用", "僅與該實體相符的搜尋摘要及來源 ID"],
+                outputs: [
+                  "有來源支持的查證觀察",
+                  "引用的來源 ID、同名歧義與限制",
+                ],
+                when: [
+                  "已取得可用的名稱相關來源。",
+                  "需要新推論且模型可用；快取／備援另行標示。",
+                ],
+                d: "搜尋請求本身不是此 AI 節點；只有送出來源摘要到文字模型綜整時，才標記為 AI 推論。",
+              });
+              ai("ai-account", "AI 04 · 帳號證據綜整", 21, accountLane, {
+                refs: ["model-account"],
+                model: "現有文字分析模型",
+                inputs: [
+                  "平台＋精確帳號與角色",
+                  "對應帳號的來源摘要、來源 ID 與逐字證據",
+                ],
+                outputs: ["有依據的指稱／冒用觀察", "身分未確認與引用限制"],
+                when: [
+                  "已取得可用且與精確帳號對應的來源。",
+                  "需要新推論且模型可用。",
+                ],
+                d: "不得把同名、第三方指稱、OCR 帳號或查無資料直接變成身分確認。",
+              });
+              add(
+                "name-no-ai",
+                "名稱快取／規則備援\n無來源則證據不足",
+                21,
+                nameLane + 1.1,
+                { kind: "cache", w: 225, refs: ["model-name"] },
+              );
+              add(
+                "account-no-ai",
+                "帳號快取／規則備援\n無來源則證據不足",
+                21,
+                accountLane + 1.1,
+                { kind: "cache", w: 225, refs: ["model-account"] },
+              );
+              link("name-evidence-gate", "ai-name", "是：實際推論", true);
+              link("name-evidence-gate", "name-no-ai", "否", true);
+              link("account-evidence-gate", "ai-account", "是：實際推論", true);
+              link("account-evidence-gate", "account-no-ai", "否", true);
+              add(
+                "evidence-join",
+                "匯流全部實體的查證結果\n來源、支持／反駁、缺口與狀態",
+                23,
+                center,
+                {
+                  kind: "merge",
+                  refs: ["model-synthesis", "records-provenance"],
+                  s: "refine",
+                  d: "所有已派發分支回傳結果或明確的失敗／略過狀態後，才進入整體證據整理。限流或失敗不靜默消失。",
+                },
+              );
+              for (const [key] of defs)
+                if (!nameKeys.includes(key) && key !== accountKey)
+                  link("result-" + key, "evidence-join");
+              ["ai-name", "ai-account", "name-no-ai", "account-no-ai"].forEach(
+                (id) => link(id, "evidence-join"),
+              );
+              add(
+                "synthesis-gate",
+                "需跨路由 AI 綜整，且此能力已啟用？",
+                24,
+                center,
+                {
+                  kind: "decision",
+                  refs: ["model-synthesis"],
+                  s: "planned",
+                  d: "跨全部路由的額外模型綜整是新增規劃；現有名稱／帳號模型與最終規則融合仍分開。未啟用時直接走結構化規則整理。",
+                },
+              );
+              link("evidence-join", "synthesis-gate");
+              ai("ai-synthesis", "AI 05 · 跨路由證據綜整", 25, center - 1.2, {
+                s: "planned",
+                refs: ["model-synthesis"],
+                model: "待新增／設定",
+                inputs: [
+                  "已取得且附來源 ID 的查證結果",
+                  "支持、反駁、查核範圍與資料缺口；排除祕密資料",
+                ],
+                outputs: [
+                  "可追溯的跨實體證據摘要",
+                  "未解決矛盾、限制及缺少的證據",
+                ],
+                when: [
+                  "這個新增能力已實作並明確啟用。",
+                  "確有綜整需求、未命中有效快取且模型可用。",
+                ],
+                d: "這是額外 AI 呼叫的規劃節點，尚未當成已實作功能。不新增來源、不把查無資料解讀為安全，也不覆寫供應商風險標記。",
+              });
+              add(
+                "structured",
+                "結構化規則整理\n無額外 AI 呼叫",
+                25,
+                center + 1.2,
+                {
+                  kind: "rule",
+                  refs: ["fusion-evidence"],
+                  d: "未啟用跨路由 AI、沒有必要或模型不可用時，依已有結構化證據整理結果。",
+                },
+              );
+              link("synthesis-gate", "ai-synthesis", "啟用且條件成立", true);
+              link(
+                "synthesis-gate",
+                "structured",
+                "未啟用／不需要／不可用",
+                true,
+              );
+              add(
+                "fusion",
+                "規則式風險融合與最終建議\n這一步不是 AI 推論",
+                26,
+                center,
+                {
+                  kind: "rule",
+                  refs: ["fusion"],
+                  s: "refine",
+                  d: "結合工具標記、可追溯的模型結果與缺口。某主張受支持不能清除錢包風險；未命中清單也不保證安全。",
+                },
+              );
+              link("ai-synthesis", "fusion");
+              link("structured", "fusion");
+              add("save", "保存證據、路由與跨案關聯", 27, center, {
+                refs: ["records"],
+                s: "refine",
+                d: "保存實際輸入、輸出、模型模式、工具查詢、略過原因與來源。沿用情報保留期限，不把分類規劃當成執行日誌。",
+              });
+              link("fusion", "save");
+              add(
+                "response-join",
+                "準備回應\n結果＋證據＋待補查項目",
+                28,
+                center,
+                {
+                  kind: "merge",
+                  refs: ["output-api", "output-status"],
+                },
+              );
+              link("save", "response-join");
+              link(
+                "cached-result",
+                "response-join",
+                "快取結果保留原時間／範圍",
+              );
+              ["網頁結果", "Threads 回覆", "後台流程／關聯圖譜"].forEach(
+                (label, i) => {
+                  add("reply-" + i, label, 29, center + (i - 1) * 2, {
+                    kind: "output",
+                    refs: [i === 2 ? "output-admin" : "output-api"],
+                  });
+                  link("response-join", "reply-" + i, "依原請求入口", true);
+                },
+              );
+              add("end", "完成回應", 30, center, {
+                kind: "terminal",
+                refs: ["output"],
+              });
+              [0, 1, 2].forEach((i) => link("reply-" + i, "end"));
+              // Keep public-text inference behind a local privacy boundary.
+              for (const node of nodes) {
+                if (node.rank >= 9) {
+                  node.rank += 1;
+                  node.y += 152;
+                }
+              }
+              const incomingCache = edges.findIndex(
+                (e) =>
+                  e.source === "input-join" && e.target === "analysis-cache",
+              );
+              edges.splice(incomingCache, 1);
+              add("privacy-boundary", "本機識別／遮蔽敏感資料", 9, center, {
+                kind: "rule",
+                s: "refine",
+                refs: ["route-secret", "route-private"],
+                d: "本機保留查核必要的原始識別碼供格式解析與本機紀錄比對；提供文字模型及公開搜尋的副本，先遮蔽已辨識的祕密與不必要私人資料。圖片模型接收原圖的範圍則須在入口說明與授權。",
+                inputs: ["可分析內容及原文來源對照"],
+                outputs: [
+                  "本機格式解析所需的識別資料",
+                  "供文字 AI 使用的遮蔽副本",
+                ],
+              });
+              link("input-join", "privacy-boundary");
+              link("privacy-boundary", "analysis-cache");
+              for (const e of edges) {
+                if (!byId.has(e.source) || !byId.has(e.target))
+                  throw new Error("Unknown edge " + JSON.stringify(e));
+                if (byId.get(e.source).rank >= byId.get(e.target).rank)
+                  throw new Error(
+                    "Non-forward flow " + e.source + " → " + e.target,
+                  );
+              }
+              bounds = {
+                width:
+                  Math.max(
+                    ...nodes.map((n) => n.x + n.w / 2),
+                    byId.get("cached-result").x + 520,
+                  ) + 130,
+                height: Math.max(...nodes.map((n) => n.y + n.h / 2)) + 100,
+              };
+            }
+
+            build();
+            return { nodes, edges, bounds };
+          },
+        };
+      })();
+      window.ChainGuardWorkflow.projectTask = function (task) {
+        if (task.trace?.runtime)
+          return window.ChainGuardWorkflow.projectRuntime(task);
+        const graph = window.ChainGuardWorkflow.build("full"),
+          templates = new Map(graph.nodes.map((n) => [n.id, n]));
+        const raw = task.trace || { nodes: [], edges: [] },
+          result = task.result || {};
+        const fullCache = !!(
+          result.cached ||
+          result.cache?.hit ||
+          result.mode === "cached_intelligence"
+        );
+        const excluded = new Set([
+          "not_recorded",
+          "not_checked",
+          "unsupported",
+          "invalid",
+          "not_configured",
+          "disabled",
+          "no_accounts",
+          "no_entities",
+          "not_applicable",
+        ]);
+        const out = [],
+          used = new Set(),
+          rawById = new Map(raw.nodes.map((n) => [n.id, n]));
+        const parentOf = (id) =>
+          raw.edges
+            .filter((e) => e.target === id)
+            .map((e) => rawById.get(e.source))
+            .find((n) => n?.kind === "entity");
+        const nameFamily = (node) => {
+          const type = node?.data?.extracted?.type;
+          return [
+            "exchange",
+            "organization",
+            "person",
+            "project",
+            "token",
+            "product",
+            "campaign",
+          ].includes(type)
+            ? type
+            : "organization";
+        };
+        const inputNode = (n) =>
+          n.id === "input" ||
+          n.id.startsWith("input:") ||
+          n.id.startsWith("image:read:");
+        function templateFor(n) {
+          if (n.id === "input") return "start";
+          if (n.id === "input:text") return "input-text";
+          if (n.id === "input:additional") return "followup";
+          if (n.id === "input:merged") return "input-join";
+          if (n.id.startsWith("input:image:")) return "input-images";
+          if (n.id.startsWith("image:read:"))
+            return n.data?.output?.inference?.attempted &&
+              !n.data.output.cached &&
+              !n.data.output.cache?.hit
+              ? "ai-vision"
+              : "image-cache";
+          if (n.id === "extraction") return "extract-join";
+          if (n.id === "model:semantic")
+            return result.semantic_analysis?.inference?.attempted && !fullCache
+              ? "ai-extract"
+              : "semantic-fallback";
+          if (n.id.startsWith("entity:url:")) return "family-external";
+          if (n.id.startsWith("entity:wallet:")) return "family-wallet";
+          if (n.id.startsWith("entity:name:")) return "family-" + nameFamily(n);
+          if (n.id.startsWith("entity:account:")) return "family-account";
+          if (n.id.startsWith("entity:signal:")) return "family-signals";
+          if (n.id.startsWith("check:url:"))
+            return n.id.endsWith(":local")
+              ? "tool-external-1"
+              : "tool-external-0";
+          if (n.id.startsWith("check:wallet:")) return "tool-wallet-0";
+          if (n.id.startsWith("query:name:"))
+            return "tool-" + nameFamily(parentOf(n.id)) + "-0";
+          if (n.id.startsWith("query:account:")) return "tool-account-0";
+          if (n.id.startsWith("source:"))
+            return (
+              "result-" +
+              (n.id.startsWith("source:account:")
+                ? "account"
+                : nameFamily(
+                    parentOf(raw.edges.find((e) => e.target === n.id)?.source),
+                  ))
+            );
+          if (n.id === "model:search")
+            return n.data?.inference?.attempted &&
+              !n.data.cached &&
+              !n.data.cache?.hit
+              ? "ai-name"
+              : "name-no-ai";
+          if (n.id === "model:account")
+            return n.data?.inference?.attempted &&
+              !n.data.cached &&
+              !n.data.cache?.hit
+              ? "ai-account"
+              : "account-no-ai";
+          if (n.id === "check:fact") return "tool-claims-0";
+          if (n.id === "check:repost") return "tool-repost-0";
+          if (n.id === "integration") return "fusion";
+          if (n.id === "output") return "response-join";
+          return null;
+        }
+        for (const original of raw.nodes) {
+          const n = structuredClone(original),
+            id = n.id;
+          if (fullCache && !inputNode(n) && id !== "output") continue;
+          if (n.kind === "gap" || excluded.has(n.status)) continue;
+          if (
+            ["integration", "output"].includes(id) &&
+            !Object.keys(result).length
+          )
+            continue;
+          if (
+            id.startsWith("image:read:") &&
+            !n.data?.output?.inference?.attempted &&
+            !n.data?.output?.text
+          )
+            continue;
+          if (
+            n.kind === "tool" &&
+            n.status === "unavailable" &&
+            !id.startsWith("query:")
+          )
+            continue;
+          if (
+            id === "check:repost" &&
+            ["not_detected", "own_header"].includes(n.status)
+          ) {
+            // A saved rule result is a real local route, never an external account query.
+            n.kind = "rule";
+          }
+          const templateId = templateFor(n),
+            template = templates.get(templateId);
+          if (!template) continue;
+          let kind = n.kind;
+          const inference =
+            templateId === "ai-vision"
+              ? n.data.output.inference
+              : templateId === "ai-extract"
+                ? result.semantic_analysis.inference
+                : n.data?.inference;
+          const cached =
+            fullCache ||
+            n.data?.output?.cached ||
+            n.data?.output?.cache?.hit ||
+            n.data?.cached ||
+            n.data?.cache?.hit;
+          const isAI =
+            templateId.startsWith("ai-") &&
+            inference?.attempted === true &&
+            !cached;
+          if (n.kind === "model" && !isAI) kind = cached ? "cache" : "evidence";
+          let title = n.title;
+          if (isAI) title = template.label;
+          else if (id === "model:semantic")
+            title =
+              result.semantic_analysis?.inference?.attempted === false
+                ? result.mode === "rules_fallback"
+                  ? "語意規則備援"
+                  : "讀取文字分析快取"
+                : "已保存語意結果（推論呼叫未留存）";
+          else if (id.startsWith("image:read:"))
+            title = cached ? "讀取圖片辨識快取" : "已保存圖片辨識文字";
+          else if (id === "model:search" || id === "model:account")
+            title = cached
+              ? "讀取證據綜整快取"
+              : n.data?.inference?.attempted === false
+                ? "證據整理／規則備援"
+                : "已保存證據整理（推論呼叫未留存）";
+          out.push({
+            ...n,
+            title,
+            kind,
+            is_ai: isAI,
+            template_id: templateId,
+            workflow_rank: template.rank,
+            data: {
+              ...n.data,
+              workflow_node: templateId,
+              inference: isAI ? inference : n.data?.inference,
+              execution_basis: isAI
+                ? "recorded_model_request"
+                : cached
+                  ? "cache_read"
+                  : "retained_result",
+            },
+          });
+          used.add(id);
+        }
+        if (fullCache) {
+          const cached = templates.get("cached-result");
+          out.push({
+            id: "runtime:cache",
+            title: "讀取歷史分析快取",
+            kind: "cache",
+            value: result.cache?.matched_by || "已保存分析結果",
+            status: "cache_hit",
+            data: { output: result, execution_basis: "cache_read" },
+            template_id: cached.id,
+            workflow_rank: cached.rank,
+            is_ai: false,
+          });
+          used.add("runtime:cache");
+        }
+        let edges = raw.edges
+          .filter((e) => used.has(e.source) && used.has(e.target))
+          .map((e) => ({ ...e }));
+        if (fullCache) {
+          edges = edges.filter((e) => e.target !== "output");
+          edges.push({
+            source: used.has("input:merged") ? "input:merged" : "input",
+            target: "runtime:cache",
+            label: "快取命中，本次未重跑查證",
+          });
+          if (used.has("output"))
+            edges.push({
+              source: "runtime:cache",
+              target: "output",
+              label: "保留原查核範圍",
+            });
+        }
+        // A retained entity with no confirmed provider call remains an observed extraction leaf.
+        const index = new Map(out.map((n) => [n.id, n]));
+        // Preserve dependency order even where the current runtime predates a newer overview stage.
+        for (let pass = 0; pass < out.length; pass++) {
+          let changed = false;
+          for (const e of edges) {
+            const a = index.get(e.source),
+              b = index.get(e.target);
+            if (a.workflow_rank >= b.workflow_rank) {
+              b.workflow_rank = a.workflow_rank + 1;
+              changed = true;
+            }
+          }
+          if (!changed) break;
+          if (pass === out.length - 1) throw new Error("Task route cycle");
+        }
+        const ranks = [...new Set(out.map((n) => n.workflow_rank))].sort(
+          (a, b) => a - b,
+        );
+        out.forEach((n) => (n.column = ranks.indexOf(n.workflow_rank)));
+        const extracts = out.filter(
+          (n) => n.kind === "entity" || n.kind === "signal",
+        );
+        return {
+          nodes: out,
+          edges,
+          extracted: extracts.map((n) => ({
+            id: n.id,
+            value: n.value,
+            kind: n.kind,
+          })),
+          notice:
+            "與 Overview 共用流程定義；只顯示有保存證據的實際分支。紫色 AI 節點須有當次模型呼叫紀錄。歷史紀錄未留存的呼叫不補畫為已執行；略過與未支援項目不顯示成工具調用。",
+        };
+      };
+
+      window.ChainGuardWorkflow.projectRuntime = function (task) {
+        const base = this.build("full"),
+          templates = new Map(base.nodes.map((n) => [n.id, n]));
+        const raw = task.trace || { nodes: [], edges: [] };
+        const nodes = raw.nodes
+          .filter((n) => templates.has(n.template_id))
+          .map((n) => {
+            const t = templates.get(n.template_id);
+            return {
+              ...n,
+              is_ai: n.is_ai === true,
+              workflow_rank: t.rank,
+              data: {
+                ...n.data,
+                workflow_node: t.id,
+                execution_basis: "runtime_event",
+              },
+            };
+          });
+        const ids = new Map(nodes.map((n) => [n.id, n])),
+          edges = raw.edges.filter(
+            (e) => ids.has(e.source) && ids.has(e.target),
+          );
+        for (let i = 0; i < nodes.length; i++) {
+          let changed = false;
+          for (const e of edges) {
+            const a = ids.get(e.source),
+              b = ids.get(e.target);
+            if (a.workflow_rank >= b.workflow_rank) {
+              b.workflow_rank = a.workflow_rank + 1;
+              changed = true;
+            }
+          }
+          if (!changed) break;
+          if (i === nodes.length - 1) throw new Error("Runtime event cycle");
+        }
+        const ranks = [...new Set(nodes.map((n) => n.workflow_rank))].sort(
+          (a, b) => a - b,
+        );
+        nodes.forEach((n) => (n.column = ranks.indexOf(n.workflow_rank)));
+        return {
+          nodes,
+          edges,
+          notice:
+            "即時後端執行事件，每秒同步；與 Overview 共用節點定義。只呈現已發生的路由，紫色是實際 AI 推論，快取與規則另行標示。節點時間可在右側檢視。",
+        };
+      };
+
+      /* WORKFLOW-SHARED-END */
+
+      const $ = (id) => document.getElementById(id),
+        ns = "http://www.w3.org/2000/svg";
+      const { catalog, tree, statuses, statusColors, stageDefinitions } =
+        window.ChainGuardWorkflow;
+      let mode = "main",
+        selected = "start",
+        nodes = [],
+        edges = [],
+        byId = new Map(),
+        scale = 0.75,
+        tx = 0,
+        ty = 0,
+        bounds = { width: 3600, height: 5200 },
+        searchHits = [],
+        searchIndex = -1,
+        routeFocus = false;
+      function build() {
+        const graph = window.ChainGuardWorkflow.build(mode);
+        nodes = graph.nodes;
+        edges = graph.edges;
+        bounds = graph.bounds;
+        byId = new Map(nodes.map((node) => [node.id, node]));
+      }
+      function S(tag, attrs = {}, text) {
+        const e = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
+        if (text !== undefined) e.textContent = text;
+        return e;
+      }
+      function H(tag, attrs = {}, text) {
+        const e = document.createElement(tag);
+        Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
+        if (text !== undefined) e.textContent = text;
+        return e;
+      }
+      const svg = $("map"),
+        viewport = $("viewport");
+      function color(n) {
+        if (n.kind === "ai") return "#9464ca";
+        if (n.rank < 3) return "#c2a04b";
+        if (n.rank < 9) return "#d59155";
+        if (n.rank < 17) return "#47a7a8";
+        if (n.rank < 24) return "#589db8";
+        if (n.rank < 28) return "#8a7ba8";
+        return "#6d9b79";
+      }
+      function wrap(text, width) {
+        const lines = [];
+        for (const segment of String(text).split("\n")) {
+          let line = "",
+            weight = 0;
+          for (const ch of segment) {
+            const v = /[^\x00-\xff]/.test(ch) ? 2 : 1;
+            if (weight + v > width) {
+              lines.push(line);
+              line = "";
+              weight = 0;
+            }
+            line += ch;
+            weight += v;
+          }
+          if (line) lines.push(line);
+        }
+        return lines;
+      }
+      function apply() {
+        viewport.setAttribute(
+          "transform",
+          `translate(${tx} ${ty}) scale(${scale})`,
+        );
+        $("zoomlabel").textContent = Math.round(scale * 100) + "%";
+      }
+      function zoom(
+        value,
+        cx = svg.clientWidth / 2,
+        cy = svg.clientHeight / 2,
+      ) {
+        const next = Math.max(0.04, Math.min(1.8, value)),
+          r = next / scale;
+        tx = cx - (cx - tx) * r;
+        ty = cy - (cy - ty) * r;
+        scale = next;
+        apply();
+      }
+      function fit() {
+        scale = Math.max(
+          0.04,
+          Math.min(
+            1,
+            (svg.clientWidth - 60) / bounds.width,
+            (svg.clientHeight - 60) / bounds.height,
+          ),
+        );
+        tx = (svg.clientWidth - bounds.width * scale) / 2;
+        ty = (svg.clientHeight - bounds.height * scale) / 2;
+        apply();
+      }
+      function focus(id, group = false) {
+        const n = byId.get(id);
+        if (!n) return;
+        const maxWidth = Math.max(420, svg.clientWidth - 100);
+        scale = group
+          ? Math.max(
+              0.22,
+              Math.min(
+                0.8,
+                maxWidth /
+                  (mode === "full" && id === "dispatch" ? bounds.width : 3400),
+              ),
+            )
+          : Math.min(0.95, Math.max(0.65, scale));
+        tx = svg.clientWidth / 2 - n.x * scale;
+        ty = (id === "start" ? 85 : svg.clientHeight * 0.35) - n.y * scale;
+        apply();
+      }
+      function beginning() {
+        const n = byId.get("start");
+        scale = svg.clientWidth < 600 ? 0.62 : 0.84;
+        tx = svg.clientWidth / 2 - n.x * scale;
+        ty = 58 - n.y * scale;
+        apply();
+      }
+      function render() {
+        $("branches").replaceChildren();
+        $("routes").replaceChildren();
+        $("nodes").replaceChildren();
+        const frag = document.createDocumentFragment(),
+          nf = document.createDocumentFragment();
+        for (const e of edges) {
+          const a = byId.get(e.source),
+            b = byId.get(e.target),
+            y1 = a.y + a.h / 2,
+            y2 = b.y - b.h / 2;
+          let d;
+          if (e.source === "cached-result") {
+            const x = Math.max(a.x, b.x) + 440;
+            d = `M ${a.x} ${y1} C ${x} ${y1 + 100} ${x} ${y2 - 100} ${b.x} ${y2}`;
+          } else {
+            const mid = (y1 + y2) / 2;
+            d = `M ${a.x} ${y1} C ${a.x} ${mid} ${b.x} ${mid} ${b.x} ${y2}`;
+          }
+          const selectedEdge = e.source === selected || e.target === selected;
+          const path = S("path", {
+            d,
+            class:
+              "flow-edge" +
+              (e.condition ? " conditional" : "") +
+              (selectedEdge ? " active" : ""),
+            "data-source": e.source,
+            "data-target": e.target,
+            stroke: a.kind === "ai" ? "#9464ca" : color(b),
+            "marker-end":
+              a.kind === "ai" ? "url(#ai-arrow)" : "url(#flow-arrow)",
+          });
+          path.append(S("title", {}, e.label || "完成後進入下一步"));
+          frag.append(path);
+          if (e.label && (e.condition || selectedEdge)) {
+            const label = S(
+              "text",
+              {
+                x: (a.x + b.x) / 2 + 8,
+                y: (y1 + y2) / 2 - 8,
+                class: "edge-label",
+              },
+              e.label,
+            );
+            frag.append(label);
+          }
+        }
+        for (const n of nodes) {
+          const g = S("g", {
+            class:
+              "flow-node kind-" +
+              n.kind +
+              (n.kind === "ai" ? " ai-emphasis" : "") +
+              (n.s === "planned" ? " planned" : "") +
+              (n.id === selected ? " selected" : "") +
+              (searchHits.includes(n.id) ? " searchhit" : ""),
+            tabindex: 0,
+            role: "button",
+            "data-id": n.id,
+            "data-ai": n.kind === "ai",
+            "data-rank": n.rank,
+            "aria-label":
+              (n.kind === "ai" ? "AI 推論，" : "") +
+              n.label.replaceAll("\n", "，") +
+              "，" +
+              statuses[n.s],
+          });
+          const x = n.x - n.w / 2,
+            y = n.y - n.h / 2,
+            c = color(n);
+          g.append(
+            S(
+              "title",
+              {},
+              n.label + "\n" + (n.d || "點選查看條件、對應步驟與下一步。"),
+            ),
+          );
+          g.append(
+            S("rect", {
+              x: x - 10,
+              y: y - 8,
+              width: n.w + 20,
+              height: n.h + 16,
+              rx: 10,
+              class: "node-selection",
+            }),
+          );
+          if (n.kind === "decision") {
+            g.append(
+              S("path", {
+                d: `M ${x + 20} ${y} H ${x + n.w - 20} L ${x + n.w} ${n.y} L ${x + n.w - 20} ${y + n.h} H ${x + 20} L ${x} ${n.y} Z`,
+                class: "node-shape",
+                stroke: c,
+              }),
+            );
+          } else if (
+            ["ai", "merge", "split", "start", "terminal", "cache"].includes(
+              n.kind,
+            )
+          ) {
+            g.append(
+              S("rect", {
+                x,
+                y,
+                width: n.w,
+                height: n.h,
+                rx: n.kind === "terminal" ? 35 : 10,
+                class: "node-shape",
+                stroke: c,
+              }),
+            );
+            if (n.kind === "ai")
+              g.append(
+                S("rect", {
+                  x: x + 4,
+                  y: y + 4,
+                  width: n.w - 8,
+                  height: n.h - 8,
+                  rx: 7,
+                  class: "ai-inner",
+                }),
+              );
+          } else {
+            g.append(
+              S("rect", {
+                x,
+                y,
+                width: n.w,
+                height: n.h,
+                rx: 7,
+                class: "plain-hit",
+              }),
+            );
+            g.append(
+              S("path", {
+                d: `M ${x} ${y + n.h - 4} Q ${n.x} ${y + n.h + 1} ${x + n.w} ${y + n.h - 4}`,
+                class: "node-underline",
+                stroke: c,
+              }),
+            );
+          }
+          const kindText =
+            n.w < 180
+              ? "工具／非 AI"
+              : n.kind === "ai"
+                ? "✦ AI 推論 · " +
+                  (n.s === "planned" ? "新增規劃" : "條件成立才呼叫")
+                : n.kind === "decision"
+                  ? "判斷條件"
+                  : n.kind === "merge"
+                    ? "匯流／等待分支狀態"
+                    : n.kind === "split"
+                      ? "分支派發"
+                      : n.kind === "cache"
+                        ? "快取／備援 · 非新增 AI"
+                        : n.kind === "rule"
+                          ? "規則處理 · 非 AI"
+                          : n.kind === "tool"
+                            ? "工具查核 · 非直接 AI"
+                            : n.kind === "gap"
+                              ? "缺口／未處理"
+                              : n.kind === "start"
+                                ? "START"
+                                : n.kind === "terminal"
+                                  ? "END / RETURN"
+                                  : "處理節點";
+          g.append(
+            S(
+              "text",
+              {
+                x: n.x,
+                y: y + 16,
+                "text-anchor": "middle",
+                class: "node-kind",
+              },
+              kindText,
+            ),
+          );
+          const lines = wrap(n.label, Math.floor((n.w - 22) / 7.3));
+          lines.slice(0, 3).forEach((line, i) =>
+            g.append(
+              S(
+                "text",
+                {
+                  x: n.x,
+                  y: y + 40 + i * 18,
+                  "text-anchor": "middle",
+                  class: "node-title",
+                },
+                line,
+              ),
+            ),
+          );
+          g.append(
+            S(
+              "text",
+              {
+                x: n.x,
+                y: y + n.h - 10,
+                "text-anchor": "middle",
+                class: "node-status",
+              },
+              statuses[n.s],
+            ),
+          );
+          nf.append(g);
+        }
+        $("branches").append(frag);
+        $("nodes").append(nf);
+        $("mapstats").textContent =
+          `${nodes.length} NODES · ${edges.length} FORWARD EDGES · ↓ 依箭頭順序閱讀`;
+        $("overview").classList.toggle("active", mode === "main");
+        $("expandall").classList.toggle("active", mode === "full");
+        $("showroutes").classList.toggle("active", routeFocus);
+        $("showroutes").setAttribute("aria-pressed", routeFocus);
+        if (routeFocus) {
+          const ids = new Set(
+            edges
+              .filter((e) => e.source === selected || e.target === selected)
+              .flatMap((e) => [e.source, e.target]),
+          );
+          ids.add(selected);
+          for (const g of $("nodes").children)
+            g.classList.toggle("dimmed", !ids.has(g.dataset.id));
+          for (const p of $("branches").querySelectorAll("path"))
+            p.classList.toggle(
+              "dimmed",
+              p.dataset.source !== selected && p.dataset.target !== selected,
+            );
+        }
+        apply();
+      }
+      function descendants(n) {
+        return [n, ...n.children.flatMap(descendants)];
+      }
+      function details(id) {
+        const n = byId.get(id),
+          panel = $("inspector");
+        if (!n) return;
+        panel.replaceChildren();
+        panel.append(
+          H(
+            "div",
+            { class: "inspect-kicker" },
+            n.kind === "ai"
+              ? n.s === "planned"
+                ? "✦ AI INFERENCE / 新增規劃，尚未啟用"
+                : "✦ AI INFERENCE / 條件式推論節點"
+              : "EXECUTION FLOW / 順序與條件",
+          ),
+        );
+        panel.append(H("h2", {}, n.label.replaceAll("\n", " ")));
+        const pill = H("div", { class: "statuspill" }, statuses[n.s]);
+        panel.append(pill);
+        if (n.kind === "ai")
+          panel.append(
+            H(
+              "div",
+              { class: "ai-notice" },
+              n.s === "planned"
+                ? "此為新增規劃，尚未啟用。實作並啟用後，才會在條件成立且未命中快取時將資料送入 AI。"
+                : "此節點會把資料送入 AI 模型。僅在列出的條件成立、且未重用快取時，才發出新的推論請求。",
+            ),
+          );
+        panel.append(
+          H(
+            "p",
+            {},
+            n.d ||
+              n.refs
+                .map((id) => catalog.get(id)?.d)
+                .filter(Boolean)
+                .join(" ") ||
+              "沿箭頭完成此步驟後，再依條件進入下一步。",
+          ),
+        );
+        function list(title, values) {
+          if (!values?.length) return;
+          panel.append(H("h3", {}, title));
+          const ul = H("ul", { class: "inspect-list" });
+          values.forEach((v) => ul.append(H("li", {}, v)));
+          panel.append(ul);
+        }
+        if (n.model) list("模型／能力", [n.model]);
+        list("送入資料", n.inputs);
+        list("推論輸出", n.outputs);
+        list("執行前提", n.when);
+        if (n.kind === "ai")
+          list("快取與失敗分支", [
+            "快取命中：重用舊結果，本次不標記為新增 AI 推論。",
+            "未設定、限流、失敗或無適用資料：保留明確狀態，走規則／缺口分支。",
+          ]);
+        if (id === "start") {
+          panel.append(H("h3", {}, "AI 推論節點 · 直接查看送入與輸出"));
+          for (const target of nodes.filter((n) => n.kind === "ai")) {
+            const b = H(
+              "button",
+              { class: "routejump", "data-goto": target.id },
+              "✦ " + target.label,
+            );
+            b.append(
+              H(
+                "small",
+                {},
+                target.s === "planned"
+                  ? "新增規劃，未啟用時略過"
+                  : "條件成立、未命中快取時才呼叫",
+              ),
+            );
+            panel.append(b);
+          }
+        }
+        const ins = edges.filter((e) => e.target === id),
+          outs = edges.filter((e) => e.source === id);
+        for (const [title, items, incoming] of [
+          ["前一步／必要輸入", ins, true],
+          ["下一步／條件分支", outs, false],
+        ]) {
+          if (!items.length) continue;
+          panel.append(H("h3", {}, title));
+          for (const e of items) {
+            const target = byId.get(incoming ? e.source : e.target),
+              b = H(
+                "button",
+                { class: "routejump", "data-goto": target.id },
+                (incoming ? "↑ " : "↓ ") + target.label.replaceAll("\n", " "),
+              );
+            b.append(H("small", {}, e.label || "處理完成後繼續"));
+            panel.append(b);
+          }
+        }
+        const refs = n.refs.flatMap((id) =>
+            catalog.has(id) ? descendants(catalog.get(id)) : [],
+          ),
+          unique = [...new Map(refs.map((r) => [r.id, r])).values()].filter(
+            (r) => !r.children.length,
+          );
+        if (unique.length) {
+          panel.append(
+            H("h3", {}, "此步驟的完整規則與工具 · " + unique.length),
+          );
+          for (const r of unique) {
+            const d = H("details", { class: "rule-detail" }),
+              summary = H("summary", {}, r.label);
+            d.append(summary, H("p", {}, r.d || ""));
+            if (r.tool) d.append(H("p", {}, "工具：" + r.tool));
+            for (const item of [...(r.when || []), ...(r.out || [])])
+              d.append(H("p", {}, "• " + item));
+            panel.append(d);
+          }
+        }
+        panel.append(
+          H(
+            "div",
+            { class: "principle" },
+            "紫色雙框＝直接 AI 推論；API 查詢、搜尋、清單、格式解析與風險規則均另行呈現。先完成輸入與條件，再執行查證，各泳道回報結果或缺口後才匯流。",
+          ),
+        );
+        panel.append(
+          H(
+            "div",
+            { class: "inspect-footer" },
+            "這是完整順序與路由規劃。現有能力受設定與授權限制；黃色需調整，紫色狀態點代表待新增。AI 05 為額外跨路由綜整規劃，現有最終風險融合仍是規則處理。",
+          ),
+        );
+      }
+      function select(id, focusNode = false) {
+        if (!byId.has(id)) return;
+        selected = id;
+        render();
+        details(id);
+        if (focusNode) focus(id);
+        for (const b of $("stepbar").querySelectorAll("button"))
+          b.classList.toggle("selected", b.dataset.id === id);
+      }
+      function changeMode(next) {
+        aiIndex = -1;
+        mode = next;
+        selected = "start";
+        $("search").value = "";
+        searchHits = [];
+        searchIndex = -1;
+        $("searchcount").textContent = "";
+        build();
+        render();
+        details(selected);
+        beginning();
+      }
+      for (const [id, label] of stageDefinitions) {
+        if ($("stepbar").children.length)
+          $("stepbar").append(
+            H("span", { class: "arrow", "aria-hidden": "true" }, "→"),
+          );
+        $("stepbar").append(H("button", { "data-id": id }, label));
+      }
+      $("stepbar").onclick = (e) => {
+        const b = e.target.closest("[data-id]");
+        if (b) {
+          select(b.dataset.id);
+          focus(b.dataset.id, b.dataset.id === "dispatch");
+        }
+      };
+      $("inspector").onclick = (e) => {
+        const b = e.target.closest("[data-goto]");
+        if (b) select(b.dataset.goto, true);
+      };
+      let drag = null,
+        suppressClick = false;
+      svg.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false };
+      });
+      svg.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x,
+          dy = e.clientY - drag.y;
+        if (Math.hypot(dx, dy) > 4) drag.moved = true;
+        if (drag.moved) {
+          if (!svg.hasPointerCapture(e.pointerId))
+            svg.setPointerCapture(e.pointerId);
+          svg.classList.add("dragging");
+          tx = drag.tx + dx;
+          ty = drag.ty + dy;
+          apply();
+        }
+      });
+      function endDrag(e) {
+        if (!drag) return;
+        suppressClick = drag.moved;
+        drag = null;
+        svg.classList.remove("dragging");
+        if (svg.hasPointerCapture(e.pointerId))
+          svg.releasePointerCapture(e.pointerId);
+        setTimeout(() => (suppressClick = false), 0);
+      }
+      svg.addEventListener("pointerup", endDrag);
+      svg.addEventListener("pointercancel", endDrag);
+      svg.addEventListener("click", (e) => {
+        if (suppressClick) return;
+        const n = e.target.closest("[data-id]");
+        if (n) select(n.dataset.id);
+      });
+      svg.addEventListener("keydown", (e) => {
+        const n = e.target.closest("[data-id]");
+        if (n && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          const id = n.dataset.id;
+          select(id);
+          [...$("nodes").children]
+            .find((n) => n.dataset.id === id)
+            ?.focus({ preventScroll: true });
+        }
+      });
+      svg.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          if (e.ctrlKey || e.metaKey) {
+            const r = svg.getBoundingClientRect();
+            zoom(
+              scale * Math.exp(-e.deltaY * 0.0013),
+              e.clientX - r.left,
+              e.clientY - r.top,
+            );
+          } else {
+            tx -= e.deltaX;
+            ty -= e.deltaY;
+            apply();
+          }
+        },
+        { passive: false },
+      );
+      $("zoomin").onclick = () => zoom(scale * 1.2);
+      $("zoomout").onclick = () => zoom(scale / 1.2);
+      $("actual").onclick = () => zoom(1);
+      $("fit").onclick = fit;
+      let aiIndex = -1;
+      $("ai-jump").onclick = () => {
+        const targets = nodes.filter((n) => n.kind === "ai");
+        aiIndex = (aiIndex + 1) % targets.length;
+        select(targets[aiIndex].id, true);
+      };
+      $("overview").onclick = () => changeMode("main");
+      $("expandall").onclick = () => changeMode("full");
+      $("categories").onclick = () => {
+        select("start");
+        beginning();
+      };
+      $("showroutes").onclick = () => {
+        routeFocus = !routeFocus;
+        render();
+      };
+      let searchTimer;
+      function search() {
+        const q = $("search").value.trim().toLowerCase();
+        searchHits = q
+          ? nodes
+              .filter((n) =>
+                (
+                  n.label +
+                  " " +
+                  (n.d || "") +
+                  " " +
+                  n.refs.map((id) => catalog.get(id)?.label || "").join(" ")
+                )
+                  .toLowerCase()
+                  .includes(q),
+              )
+              .map((n) => n.id)
+          : [];
+        searchIndex = searchHits.length ? 0 : -1;
+        $("searchcount").textContent = q ? searchHits.length + " 結果" : "";
+        if (searchHits.length) {
+          selected = searchHits[0];
+          render();
+          details(selected);
+          focus(selected);
+        } else render();
+      }
+      function nextSearch() {
+        if (!searchHits.length) return;
+        searchIndex = (searchIndex + 1) % searchHits.length;
+        select(searchHits[searchIndex], true);
+        $("searchcount").textContent =
+          searchIndex + 1 + "/" + searchHits.length;
+      }
+      $("search").oninput = () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(search, 160);
+      };
+      $("searchnext").onclick = nextSearch;
+      $("search").onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          clearTimeout(searchTimer);
+          if (!searchHits.length) search();
+          else nextSearch();
+        }
+        if (e.key === "Escape") {
+          $("search").value = "";
+          search();
+        }
+      };
+      $("export").onclick = () => {
+        const copy = svg.cloneNode(true);
+        copy.setAttribute("xmlns", ns);
+        copy.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+        copy.setAttribute("width", bounds.width);
+        copy.setAttribute("height", bounds.height);
+        copy.querySelector("#viewport").removeAttribute("transform");
+        copy.prepend(
+          S("style", {}, document.querySelector("style").textContent),
+        );
+        copy.insertBefore(
+          S("rect", {
+            width: bounds.width,
+            height: bounds.height,
+            fill: "#fcfdfa",
+          }),
+          copy.querySelector("#viewport"),
+        );
+        const url = URL.createObjectURL(
+            new Blob([new XMLSerializer().serializeToString(copy)], {
+              type: "image/svg+xml;charset=utf-8",
+            }),
+          ),
+          a = H("a", {
+            href: url,
+            download: "chainguard-ordered-request-flow.svg",
+          });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+      $("print").onclick = () => window.print();
+      window.addEventListener("beforeprint", () => {
+        svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+        viewport.removeAttribute("transform");
+      });
+      window.addEventListener("afterprint", () => {
+        svg.removeAttribute("viewBox");
+        apply();
+      });
+      let resizeTimer;
+      new ResizeObserver(() => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (selected === "start") beginning();
+          else apply();
+        }, 100);
+      }).observe(svg);
+      build();
+      render();
+      details("start");
+      requestAnimationFrame(beginning);
+      window.ChainGuardRouting = {
+        get nodeCount() {
+          return nodes.length;
+        },
+        get edgeCount() {
+          return edges.length;
+        },
+        get catalogCount() {
+          return catalog.size;
+        },
+        get data() {
+          return { nodes, edges };
+        },
+        select: (id) => select(id, true),
+      };
+    </script>
+  </body>
+</html>

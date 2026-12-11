@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 const site = process.env.UX_BASE_URL || 'http://127.0.0.1:8779/';
 const basic = {level:'medium',title:'需要查證',summary:'暫停並查證',mode:'rules_fallback',signals:[],links:[],addresses:[],data_gaps:[],content_status:'pasted_text'};
 async function open(page, data = null, messages = []) {
+  await page.route('**/api/report/draft', route => route.fulfill({json:{revision:1,fields:{},missing_fields:[]}}));
   await page.route('**/api/session', route => route.fulfill({json: route.request().method()==='GET' ? {analysis:data,messages} : {ready:true}}));
   await page.goto(site);
   await expect(page.locator('#check-button')).toBeEnabled();
@@ -28,7 +29,7 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     await page.locator('#send').click();
     await expect(page.locator('#chat-status')).toContainText('連線');
   });
-  test('high risk stage 4, paid tabs, report BOM and retained fields', async ({page}) => {
+  test('high risk stage 4, paid tabs, report PDF and retained source', async ({page}) => {
     const quote='要求先繳稅才能出金';
     await open(page,{...basic,level:'high',analyzed_text:quote,scam_stages:[{id:'locked',quote}],final_summary:'綜合總結測試',fact_check:{status:'completed',verdict:'mixed',feedback:'查核回饋',sources:[]},addresses:[{address:'wallet-test',format_label:'格式測試'}],cache:{hit:true,checked_at:1796568634,expires_at:'2026-12-13T12:00:00Z'}});
     await expect(page.locator('#result-badge')).toContainText('風險高');
@@ -48,16 +49,21 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     await expect(page.locator('#tab-unpaid')).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#tab-paid')).toHaveAttribute('aria-selected','true');
-    const downloadPromise=page.waitForEvent('download');
     await page.locator('.report-button').click();
+    await page.locator('.report-original summary').click();
+    await expect(page.locator('#report-original')).toHaveText(quote);
+    await page.locator('#report-include-original').check();
+    await page.evaluate(()=>{const create=window.createReportPdf;window.createReportPdf=(text,images)=>{window.exportedText=text;return create(text,images);};});
+    const downloadPromise=page.waitForEvent('download');
+    await page.locator('#report-download').click();
     const download=await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^ChainGuard查核報告-\d{8}-\d{4}\.txt$/);
+    expect(download.suggestedFilename()).toMatch(/^ChainGuard報案資料-.*\.pdf$/);
     const bytes=await fs.readFile(await download.path());
-    expect([...bytes.subarray(0,3)]).toEqual([239,187,191]);
-    const text=bytes.toString('utf8');
-    expect(text.indexOf('【重點摘要】')).toBeLessThan(text.indexOf('【報案時請準備】'));
-    expect(text).toContain('TxID');
+    expect(bytes.subarray(0,5).toString()).toBe('%PDF-');
+    const text=await page.evaluate(()=>window.exportedText);
+    expect(text.indexOf('【本人填寫及來源摘錄（請核對）】')).toBeLessThan(text.indexOf('【報案時請準備】'));
     expect(text).toContain(quote);
+    await page.locator('#report-close').click();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     for(const id of ['post','chat-input']) expect(await page.locator('#'+id).evaluate(e=>parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
   });
@@ -73,7 +79,8 @@ for (const width of [1280,375]) test.describe(`UX ${width}px`, () => {
     else await expect(page.locator('#stage-section')).toBeHidden();
     await expect(page.locator('#urgent')).toBeHidden();
     if(scenario.name==='romance stage 1') {
-      await expect(page.locator('.romance-signs li')).toHaveCount(6);
+      await expect(page.locator('.romance-signs li')).toHaveCount(7);
+      await expect(page.locator('.romance-signs')).toContainText('常傳自拍或生活照');
       await expect(page.locator('#stage-now')).toContainText('可能');
     }
   });

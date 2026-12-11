@@ -80,7 +80,7 @@ test("公開網站：真實查核、情緒支持、法律資訊、會話隔離�
   expect(cookie.sameSite).toBe("Strict");
   expect(cookie.path).toBe("/chainguard/");
   await page
-    .getByRole("button", { name: "情緒支持", exact: true })
+    .getByRole("button", { name: "想說說話", exact: true })
     .click();
   await page
     .locator("#chat-input")
@@ -105,7 +105,13 @@ test("公開網站：真實查核、情緒支持、法律資訊、會話隔離�
   ).toContainText("已核對的法律求助資訊");
   await expect(
     page.locator("#messages .message.assistant").last(),
-  ).toContainText("保存");
+  ).toContainText(/對話|訊息/);
+  await expect(
+    page.locator("#messages .message.assistant").last(),
+  ).toContainText(/交易|付款/);
+  await expect(
+    page.locator("#messages .message.assistant").last(),
+  ).toContainText(/報案|警方/);
   const stranger = await browser.newContext();
   const other = await stranger.newPage();
   await other.goto("https://panoviz.xyz/chainguard/");

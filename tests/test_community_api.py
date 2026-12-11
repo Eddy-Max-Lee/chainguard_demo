@@ -112,3 +112,73 @@ def test_one_case_cannot_be_counted_twice_after_reporter_cookie_rotation(tmp_pat
         c.cookies.delete("__Secure-cg_reporter")
         c.post("/api/session")
         assert c.post("/api/report", json=body).json()["added"] == 0
+
+
+def report_case(client, text="保證獲利 LINE ID: persist_teacher"):
+    client.post("/api/session")
+    data = client.post("/api/analyze", json={"content": text}).json()
+    return {"accounts": data["accounts"], "case_id": data["case_id"]}
+
+
+def test_report_survives_app_reopen_and_session_clear(tmp_path):
+    with browser(tmp_path) as c:
+        body = report_case(c)
+        result = c.post("/api/report", json=body).json()
+        assert result["status"] == "added" and result["added"] == 1
+        c.delete("/api/session")
+    with browser(tmp_path) as reopened:
+        rows = reopened.app.state.community.list_items()["reports"]
+        assert len(rows) == 1
+        assert rows[0]["entity"] == body["accounts"][0]
+        assert rows[0]["case_id"] == body["case_id"]
+
+
+def test_repeated_report_has_explicit_saved_duplicate_notice(tmp_path):
+    with browser(tmp_path) as c:
+        body = report_case(c)
+        assert c.post("/api/report", json=body).json()["duplicates"] == 0
+        duplicate = c.post("/api/report", json=body).json()
+        assert duplicate["status"] == "already_reported"
+        assert duplicate["added"] == 0 and duplicate["duplicates"] == 1
+        assert "先前已回報，本次未新增" in duplicate["notice"]
+        assert len(c.app.state.community.list_items()["reports"]) == 1
+
+
+def test_mixed_report_counts_unique_accounts_once(tmp_path):
+    with browser(tmp_path) as c:
+        body = report_case(c, "保證獲利 LINE ID: first_teacher，LINE ID: second_teacher")
+        assert len(body["accounts"]) == 2
+        first = {**body, "accounts": body["accounts"][:1]}
+        assert c.post("/api/report", json=first).json()["added"] == 1
+        result = c.post("/api/report", json={**body, "accounts": body["accounts"] * 2}).json()
+        assert (result["status"], result["added"], result["duplicates"]) == ("partial", 1, 1)
+        assert len(c.app.state.community.list_items()["reports"]) == 2
+
+
+def test_failed_report_can_retry_without_session_marking_success(tmp_path, monkeypatch):
+    import sqlite3
+
+    with browser(tmp_path) as c:
+        body = report_case(c)
+        store = c.app.state.community
+        original = store.report
+
+        def failed(*args):
+            raise sqlite3.OperationalError("synthetic storage failure")
+
+        monkeypatch.setattr(store, "report", failed)
+        result = c.post("/api/report", json=body)
+        assert result.status_code == 503 and "尚未確認成功" in result.json()["detail"]
+        assert store.list_items()["reports"] == []
+        assert not next(iter(c.app.state.sessions.values())).reported_entities
+        monkeypatch.setattr(store, "report", original)
+        assert c.post("/api/report", json=body).json()["added"] == 1
+
+
+def test_below_threshold_hides_count_but_preserves_saved_status(tmp_path):
+    with browser(tmp_path) as c:
+        body = report_case(c)
+        c.post("/api/report", json=body)
+        result = c.post("/api/lookup", json={"query": "persist_teacher", "type": "line"}).json()
+        assert result["reports"] == {"status": "below_threshold", "count": 0, "last_at": None}
+        assert "reporter_hash" not in result and "case_id" not in result

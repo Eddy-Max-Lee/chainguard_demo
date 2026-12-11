@@ -19,10 +19,16 @@ const labels = {
   unknown: "未確認",
 };
 const stateLabels = {
+  running: "執行中",
+  failed: "執行失敗",
   done: "已完成",
   error: "部分失敗",
   unknown: "僅留存摘要",
 };
+let historyTasks = [],
+  liveRuns = new Map(),
+  pollBusy = false,
+  pinnedRun = null;
 let tasks = [],
   graph = null,
   opened = new Set(),
@@ -55,6 +61,9 @@ function showLogin() {
   $("workspace").hidden = true;
   $("loginpanel").hidden = false;
   tasks = [];
+  historyTasks = [];
+  liveRuns.clear();
+  pinnedRun = null;
   graph = null;
   opened.clear();
   details.clear();
@@ -63,6 +72,9 @@ function showLogin() {
   $("nodes").replaceChildren();
   $("edges").replaceChildren();
   $("graphdetail").replaceChildren();
+  $("community-items").replaceChildren();
+  $("community-count").textContent = "";
+  $("community-status").textContent = "";
   $("analysisresult").replaceChildren();
   $("dialog").close();
 }
@@ -80,6 +92,7 @@ async function enter() {
   $("loginerror").textContent = "";
   notice("");
   await loadTasks();
+  await pollRuns();
 }
 $("loginform").onsubmit = async (event) => {
   event.preventDefault();
@@ -107,15 +120,17 @@ $("logout").onclick = async () => {
   }
 };
 function navigate(id) {
-  view = id === "navgraph" ? "graph" : "tasks";
+  view = id === "navgraph" ? "graph" : id === "navcommunity" ? "community" : "tasks";
   document
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.id === id));
   $("operations").hidden = view !== "tasks";
   $("intel").hidden = view !== "graph";
+  $("community").hidden = view !== "community";
+  $("stats").hidden = view === "community";
   document.querySelector("header h2").textContent =
-    view === "graph" ? "威脅情報中心" : "辨識任務工作台";
-  $("newtask").hidden = view === "graph";
+    view === "graph" ? "威脅情報中心" : view === "community" ? "回報與申訴工作台" : "辨識任務工作台";
+  $("newtask").hidden = view !== "tasks";
   notice("");
 }
 async function loadTasks() {
@@ -128,7 +143,8 @@ async function loadTasks() {
   try {
     const data = await api(`tasks?${params}`);
     if (version !== requestVersion || $("workspace").hidden) return;
-    tasks = data.tasks;
+    historyTasks = data.tasks;
+    mergeLiveTasks();
     $("stats").innerHTML = [
       ["辨識任務", data.stats.total, "七天內資料庫紀錄", ""],
       ["高風險", data.stats.high, "最近 200 筆紀錄", "red"],
@@ -147,86 +163,78 @@ async function loadTasks() {
     notice(error);
   }
 }
-function steps(task) {
-  const r = task.result || {};
-  return [
-    [
-      "接收辨識請求",
-      "歷史原文與公開來源",
-      { content: task.content, sources: task.sources },
-    ],
-    [
-      "實體抽取",
-      "網址、錢包與帳號",
-      { links: r.links, addresses: r.addresses, accounts: r.accounts },
-    ],
-    [
-      "工具與執行模式",
-      "實際回傳模式",
-      {
-        mode: r.mode,
-        model: r.model,
-        cache: r.cache,
-        content_status: r.content_status,
-      },
-    ],
-    [
-      "安全情資查詢",
-      "網址與錢包安全查核",
-      { links: r.links, addresses: r.addresses },
-    ],
-    [
-      "話術與事實查核",
-      "語意訊號及查證結果",
-      { signals: r.signals, fact_check: r.fact_check },
-    ],
-    [
-      "公開情資比對",
-      "實體、帳號與轉貼查證",
-      {
-        search_check: r.search_check,
-        account_check: r.account_check,
-        repost_check: r.repost_check,
-      },
-    ],
-    [
-      "風險融合",
-      "歷史風險與不確定資訊",
-      {
-        level: r.level || task.level || task.status,
-        summary: r.summary || task.summary,
-      },
-    ],
-    [
-      "結果與下一步",
-      "已保存的查核結論",
-      {
-        final_summary: r.final_summary || task.final_summary,
-        recommendations: r.recommendations,
-      },
-    ],
+function detailHTML(task) {
+  return window.executionTraceHTML(task, selectedSteps.get(task.value));
+}
+function mergeLiveTasks() {
+  const rows = [...liveRuns.values()].filter(
+    (run) =>
+      run.status === "running" ||
+      opened.has("run:" + run.id) ||
+      pinnedRun === run.id ||
+      !historyTasks.some((t) => t.value === run.analysis_key),
+  );
+  const hiddenKeys = new Set(
+    rows.map((run) => run.analysis_key).filter(Boolean),
+  );
+  const live = rows.map((run) => ({
+    value: "run:" + run.id,
+    content: run.content,
+    level: run.result?.level || "unknown",
+    execution_status:
+      run.status === "running"
+        ? "running"
+        : run.status === "failed"
+          ? "failed"
+          : "done",
+    last_checked: run.started_at,
+    elapsed: Math.max(0, Date.now() - Date.parse(run.started_at)),
+    sources: [{ source: run.source || {} }],
+  }));
+  tasks = [
+    ...live,
+    ...historyTasks.filter((task) => !hiddenKeys.has(task.value)),
   ];
 }
-function detailHTML(task) {
-  const list = steps(task),
-    index = selectedSteps.get(task.value) ?? 3,
-    step = list[index];
-  const payload = JSON.stringify(step[2], null, 2);
-  return `<div class="detailhead"><div><h3>查核證據流程 <span class="pill">8 STEPS</span></h3><small>依留存結果呈現；沒有留存的步驟不推定已執行</small></div><button class="secondary" data-action="graph" data-key="${esc(task.value)}">查看關聯圖譜 ↗</button></div><div class="details"><div class="canvas"><div class="flow">${list.map((s, i) => `<button class="node ${i === index ? "selected" : ""}" data-action="step" data-key="${esc(task.value)}" data-step="${i}"><span class="num">${String(i + 1).padStart(2, "0")} / EVIDENCE</span><b>${s[0]}</b><small>${s[1]}</small></button>`).join("")}</div></div><div class="evidence"><div class="eyebrow">STEP ${index + 1} / RETAINED EVIDENCE</div><h3>${step[0]}</h3><p class="sub">${step[1]}</p><pre>${esc(payload === "{}" ? "此步驟沒有留存詳細資料。" : payload)}</pre><small>查核時間：${esc(date(task.last_checked))}</small></div></div><p class="note">原始內容：${esc(task.content || "未留存")}</p>`;
-}
 function renderTasks() {
+  const viewState = new Map();
+  $("tasks")
+    .querySelectorAll(".task.open")
+    .forEach((row) => {
+      const viewport = row.nextElementSibling?.querySelector(".trace-viewport"),
+        svg = viewport?.querySelector("svg");
+      if (viewport && svg)
+        viewState.set(row.dataset.key, {
+          x: viewport.scrollLeft,
+          y: viewport.scrollTop,
+          zoom: Number(svg.getAttribute("width")) / Number(svg.dataset.width),
+        });
+    });
   $("tasks").innerHTML =
     tasks
       .map((task) => {
         const key = task.value,
           risk = task.level || task.status,
           source = task.sources?.[0]?.source || {};
-        return `<button class="task ${opened.has(key) ? "open" : ""}" data-action="toggle" data-key="${esc(key)}" aria-expanded="${opened.has(key)}"><span><strong>${esc((task.content || task.summary || key).slice(0, 65))}</strong><small>${esc(key.slice(0, 16))} · ${esc(source.username || source.platform || "公開內容查核")}</small></span><span class="risk ${["high", "medium", "low"].includes(risk) ? risk : ""}">${esc(labels[risk] || "未確認")}</span><span class="${task.execution_status === "error" ? "amber" : "green"}">${stateLabels[task.execution_status]}</span><span class="hide-mobile">未留存</span><span class="hide-mobile muted">${esc(date(task.last_checked))}</span><span>${opened.has(key) ? "⌃" : "⌄"}</span></button>${opened.has(key) ? `<div class="detail">${details.has(key) ? detailHTML(details.get(key)) : "正在讀取證據…"}</div>` : ""}`;
+        return `<button class="task ${opened.has(key) ? "open" : ""}" data-action="toggle" data-key="${esc(key)}" aria-expanded="${opened.has(key)}"><span><strong>${esc((task.content || task.summary || key).slice(0, 65))}</strong><small>${esc(key.slice(0, 16))} · ${esc(source.username || source.platform || "公開內容查核")}</small></span><span class="risk ${["high", "medium", "low"].includes(risk) ? risk : ""}">${esc(labels[risk] || "未確認")}</span><span class="${task.execution_status === "error" ? "amber" : "green"}">${stateLabels[task.execution_status]}</span><span class="hide-mobile">${task.elapsed != null ? (task.elapsed / 1000).toFixed(1) + "s" : "未留存"}</span><span class="hide-mobile muted">${esc(date(task.last_checked))}</span><span>${opened.has(key) ? "⌃" : "⌄"}</span></button>${opened.has(key) ? `<div class="detail">${details.has(key) ? detailHTML(details.get(key)) : "正在讀取證據…"}</div>` : ""}`;
       })
       .join("") || '<div class="empty">沒有符合條件的辨識紀錄。</div>';
+  $("tasks")
+    .querySelectorAll(".task.open")
+    .forEach((row) => {
+      const state = viewState.get(row.dataset.key),
+        v = row.nextElementSibling?.querySelector(".trace-viewport"),
+        svg = v?.querySelector("svg");
+      if (state && v && svg) {
+        svg.setAttribute("width", Number(svg.dataset.width) * state.zoom);
+        svg.setAttribute("height", Number(svg.dataset.height) * state.zoom);
+        v.scrollLeft = state.x;
+        v.scrollTop = state.y;
+      }
+    });
 }
 $("tasks").onclick = async (event) => {
-  const b = event.target.closest("button[data-action]");
+  const b = event.target.closest("[data-action]");
   if (!b) return;
   const key = b.dataset.key;
   if (b.dataset.action === "toggle") {
@@ -235,16 +243,32 @@ $("tasks").onclick = async (event) => {
       opened.add(key);
       renderTasks();
       try {
-        details.set(key, await api(`tasks/${encodeURIComponent(key)}`));
+        if (key.startsWith("run:")) {
+          const run =
+            liveRuns.get(key.slice(4)) || (await api("runs/" + key.slice(4)));
+          details.set(key, runTask(run));
+        } else details.set(key, await api(`tasks/${encodeURIComponent(key)}`));
       } catch (error) {
         opened.delete(key);
         notice(error);
       }
     }
     renderTasks();
-  } else if (b.dataset.action === "step") {
-    selectedSteps.set(key, Number(b.dataset.step));
-    renderTasks();
+  } else if (b.dataset.action === "trace-node") {
+    selectedSteps.set(key, b.dataset.node);
+    window.selectExecutionTraceNode(
+      b.closest(".detail"),
+      details.get(key).runtimeTrace || details.get(key).trace,
+      b.dataset.node,
+    );
+  } else if (
+    ["trace-zoom", "trace-fit", "trace-original"].includes(b.dataset.action)
+  ) {
+    window.zoomExecutionTrace(
+      b.closest(".detail"),
+      b.dataset.action,
+      Number(b.dataset.scale || 0),
+    );
   } else if (b.dataset.action === "graph") {
     const task = details.get(key),
       source = task.sources?.[0]?.source || {};
@@ -257,6 +281,13 @@ $("tasks").onclick = async (event) => {
     await loadGraph();
   }
 };
+$("tasks").addEventListener("keydown", (event) => {
+  const node = event.target.closest(".trace-node");
+  if (node && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }
+});
 let searchTimer;
 $("search").oninput = () => {
   clearTimeout(searchTimer);
@@ -283,8 +314,52 @@ $("backtasks").onclick = () => {
 };
 $("refresh").onclick = () => {
   details.clear();
-  view === "graph" ? loadGraph() : loadTasks();
+  view === "graph" ? loadGraph() : view === "community" ? loadCommunity() : loadTasks();
 };
+
+const communityStates = {pending: "待審核", upheld: "保留回報", dismissed: "已撤除", accepted: "申訴成立", rejected: "申訴駁回"};
+let communityVersion = 0;
+async function loadCommunity() {
+  const version = ++communityVersion;
+  $("community-status").textContent = "正在讀取已保存的回報與申訴…";
+  $("community-items").replaceChildren();
+  $("community-count").textContent = "";
+  try {
+    const data = await api("community/items");
+    if (version !== communityVersion || $("workspace").hidden) return;
+    const records = [...data.reports.map((item) => ({...item, kind: "report"})), ...data.appeals.map((item) => ({...item, kind: "appeal"}))];
+    $("community-count").textContent = `已載入 ${data.reports.length} 筆回報、${data.appeals.length} 筆申訴（各最多 100 筆）`;
+    $("community-status").textContent = records.length ? "資料已從回報儲存庫讀取。" : "目前沒有保存期限內的回報或申訴。";
+    for (const item of records) {
+      const card = document.createElement("article");
+      card.className = "community-item";
+      card.dataset.id = item.id;
+      const options = item.kind === "report" ? [["upheld", "保留回報"], ["dismissed", "撤除回報"]] : [["accepted", "接受申訴"], ["rejected", "駁回申訴"]];
+      card.innerHTML = `<h4>${item.kind === "report" ? "帳號回報" : "帳號申訴"} · ${esc(item.entity.type)} · <code>${esc(item.entity.value)}</code></h4><p>狀態：<strong>${esc(communityStates[item.status] || item.status)}</strong> · 建立：${esc(date(item.created_at))}</p><p>案件：<code>${esc(item.case_id || "不適用")}</code> · 上次審核：${esc(date(item.reviewed_at))}</p>${item.text ? `<p>申訴說明：${esc(item.text)}</p>` : ""}${item.contact ? `<p>聯絡方式：${esc(item.contact)}</p>` : ""}${item.note ? `<p>審核依據：${esc(item.note)}</p>` : ""}<form><label>審核依據（必填）<textarea name="note" required maxlength="2000" rows="2"></textarea></label><div class="controls">${options.map(([value, label]) => `<button type="submit" name="decision" value="${value}">${label}</button>`).join("")}</div><p role="alert"></p></form>`;
+      card.querySelector("form").onsubmit = async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const note = form.elements.note.value.trim();
+        const errorNode = form.querySelector('[role="alert"]');
+        if (!note) { errorNode.textContent = "請填寫審核依據。"; return; }
+        const buttons = [...form.querySelectorAll("button")];
+        buttons.forEach((button) => (button.disabled = true));
+        try {
+          await api("community/review", {method: "POST", body: JSON.stringify({kind: item.kind, id: item.id, decision: event.submitter.value, note})});
+          await loadCommunity();
+        } catch (error) {
+          errorNode.textContent = error.message;
+        } finally {
+          buttons.forEach((button) => (button.disabled = false));
+        }
+      };
+      $("community-items").append(card);
+    }
+  } catch (error) {
+    if (version === communityVersion && !$("workspace").hidden) $("community-status").textContent = `讀取失敗：${error.message}，請使用重新整理重試。`;
+  }
+}
+$("navcommunity").onclick = () => { navigate("navcommunity"); loadCommunity(); };
 $("newtask").onclick = () => {
   $("analysiserror").textContent = "";
   $("analysisresult").hidden = true;
@@ -298,25 +373,24 @@ $("start").onclick = async () => {
     return;
   }
   $("start").disabled = true;
-  $("start").textContent = "查核中…";
   $("analysiserror").textContent = "";
   try {
-    const result = await api("analyze", {
+    const job = await api("tasks/start", {
       method: "POST",
       body: JSON.stringify({ content }),
     });
-    $("analysisresult").textContent = JSON.stringify(result, null, 2);
-    $("analysisresult").hidden = false;
+    pinnedRun = job.run_id;
+    opened.add("run:" + job.run_id);
+    $("dialog").close();
     $("search").value = "";
     $("risk").value = "all";
     $("status").value = "all";
-    details.clear();
-    await loadTasks();
+    navigate("navall");
+    await pollRuns();
   } catch (error) {
     $("analysiserror").textContent = error.message;
   } finally {
     $("start").disabled = false;
-    $("start").textContent = "開始查核";
   }
 };
 async function loadGraph() {
@@ -486,3 +560,75 @@ api("session")
     if (error.message !== "請先登入管理後台")
       $("loginerror").textContent = error.message;
   });
+
+$("overview").onclick = () =>
+  window.open(new URL("admin/overview", base), "_blank", "noopener");
+
+function runTask(run) {
+  return {
+    value: "run:" + run.id,
+    content: run.content,
+    result: run.result || {},
+    trace: run.trace,
+    last_checked: run.started_at,
+  };
+}
+async function pollRuns() {
+  if (pollBusy || $("workspace").hidden || document.hidden) return;
+  pollBusy = true;
+  try {
+    const data = await api("runs");
+    if ($("workspace").hidden) return;
+    let changed = false,
+      completed = false;
+    const previous = liveRuns;
+    liveRuns = new Map(data.runs.map((run) => [run.id, run]));
+    for (const run of liveRuns.values()) {
+      const old = previous.get(run.id);
+      if (old?.status === "running" && run.status !== "running")
+        completed = true;
+      if (
+        JSON.stringify(old?.trace) !== JSON.stringify(run.trace) ||
+        old?.status !== run.status
+      )
+        changed = true;
+      if (
+        run.status === "completed" &&
+        run.analysis_key &&
+        (opened.has("run:" + run.id) || pinnedRun === run.id)
+      ) {
+        run.result = old?.result;
+        if (!run.result) {
+          const saved = await api(
+            "tasks/" + encodeURIComponent(run.analysis_key),
+          );
+          run.result = saved.result;
+        }
+      }
+      details.set("run:" + run.id, runTask(run));
+    }
+    if (previous.size !== liveRuns.size) changed = true;
+    if (
+      changed ||
+      [...liveRuns.values()].some((run) => run.status === "running")
+    ) {
+      mergeLiveTasks();
+      renderTasks();
+    }
+    if (completed) await loadTasks();
+    $("livestatus").textContent = [...liveRuns.values()].some(
+      (run) => run.status === "running",
+    )
+      ? "● 即時同步中 · 1s"
+      : "● 即時連線";
+  } catch (error) {
+    if (!$("workspace").hidden)
+      $("livestatus").textContent = "● 即時連線重試中";
+  } finally {
+    pollBusy = false;
+  }
+}
+setInterval(pollRuns, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollRuns();
+});

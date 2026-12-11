@@ -14,8 +14,10 @@ import httpx
 
 from .config import ROOT, settings
 from .handoffs import HandoffStore
+from .intelligence_store import content_key
 from .ocr import ImageOCR
 from .public_intelligence import PublicIntelligence
+from .runtime_trace import run_scope
 from .threads_conversation import (
     analysis_request,
     conversation_mode,
@@ -352,6 +354,15 @@ class Bot:
         return format_reply(result)
 
     def analyze_original(self, job, additional=""):
+        registry=getattr(self.intelligence,'store',None)
+        with run_scope(registry, additional or 'Threads 貼文 '+str(job.get('parent','')),
+                       {'platform':'threads','post_id':str(job.get('parent',''))},entry='threads') as rec:
+            result=self._analyze_original(job,additional)
+            if rec:
+                rec.result=result
+            return result
+
+    def _analyze_original(self, job, additional=""):
         result = {
             "level": "unknown",
             "title": "目前無法確認是否安全",
@@ -381,11 +392,12 @@ class Bot:
             except GraphError:
                 pass
         urls = []
+        url_positions = []
         children = original.get("children", {})
         children = children.get("data", []) if isinstance(children, dict) else []
         candidates = [original] if original.get("media_type") == "IMAGE" else children
         image_count = sum(1 for item in candidates if isinstance(item, dict) and item.get("media_type") != "VIDEO")
-        for child in candidates[:20]:
+        for candidate_index, child in enumerate(candidates[:20]):
             if len(urls) >= 3:
                 break
             if not isinstance(child, dict):
@@ -397,14 +409,39 @@ class Bot:
                     continue
             if child.get("media_type") == "IMAGE" and isinstance(child.get("media_url"), str):
                 urls.append(child["media_url"])
+                url_positions.append(candidate_index)
         image_texts = []
+        image_inputs = []
+        content = None
         ocr_truncated = False
         original_truncated = False
-        for url in urls[:3]:
+        for url_index, url in enumerate(urls[:3]):
             extracted = self.ocr.read_url(url)
+            image_inputs.append({
+                "source_index": url_positions[url_index] + 1,
+                "inference": extracted.get("inference"),
+                "cached": extracted.get("cached", False),
+                "cache": extracted.get("cache", {}),
+                "status": extracted.get("status", "unavailable"),
+                "engine": extracted.get("engine") or getattr(self.ocr, "engine", "Tesseract"),
+                "text": extracted.get("text", "")[:8000],
+                "included": extracted.get("status") == "completed" and bool(extracted.get("text", "").strip()),
+                "truncated": bool(extracted.get("truncated")),
+            })
             if extracted.get("status") == "completed" and extracted.get("text", "").strip():
                 image_texts.append(extracted["text"].strip())
                 ocr_truncated = ocr_truncated or bool(extracted.get("truncated"))
+        for candidate_index, child in enumerate(candidates[:20]):
+            if not isinstance(child, dict) or child.get('media_type') == 'VIDEO' or candidate_index in url_positions:
+                continue
+            image_inputs.append({
+                'source_index': candidate_index + 1,
+                'status': 'not_checked' if isinstance(child.get('media_url'), str) else 'unavailable',
+                'included': False,
+                'text': '',
+                'notice': '未取得圖片位址或超過本次三張辨識上限。',
+            })
+        image_inputs.sort(key=lambda image: image['source_index'])
         ocr_text = "\n\n".join(image_texts)
         if len(text) >= 4 or len(additional.strip()) >= 4 or len(ocr_text) >= 4:
             # Check newly supplied evidence first, even when the root is image-only
@@ -421,6 +458,10 @@ class Bot:
                     excerpt = value[:per_image]
                     ocr_truncated = ocr_truncated or len(excerpt) < len(value)
                     sections.append(f"\n【圖片{number} OCR辨識文字，可能有誤，請核對原圖】\n" + excerpt)
+                included_images = [image for image in image_inputs if image['included']]
+                for image, section in zip(included_images, image_texts, strict=True):
+                    image['truncated'] = image['truncated'] or len(section) > per_image
+                    image['text'] = section[:per_image]
                 content = addition + original_part + "".join(sections)
             else:
                 content = addition + text[: 8000 - len(addition)]
@@ -450,6 +491,17 @@ class Bot:
                 result.setdefault("data_gaps", []).append("原文或圖片OCR文字已因長度截短；每張圖片均分分析額度，請拆圖或補上剩餘文字再查核。")
             if not completed or completed < image_count:
                 result.setdefault("data_gaps", []).append("部分或全部圖片未完成OCR；可能因圖片存取權限、格式、畫質或辨識上限。影片未分析。")
+        if content is not None:
+            result['input_evidence'] = {
+                'submitted_text': text[:2000] if image_texts else text[:8000 - (len(addition) if additional else 0)],
+                'additional_text': additional[:2000],
+                'analyzed_text': result.get('analyzed_text', content),
+                'images': image_inputs,
+            }
+            registry = getattr(self.intelligence, 'store', None)
+            fingerprint = getattr(self.intelligence, 'fingerprint', None)
+            if registry is not None and fingerprint:
+                registry.annotate_input_evidence(content_key(content, fingerprint), result['input_evidence'], result)
         return result
 
     def tick(self):

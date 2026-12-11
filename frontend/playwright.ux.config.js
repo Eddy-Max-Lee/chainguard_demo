@@ -2,12 +2,14 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./public-e2e",
   testMatch: [
+    "**/report.spec.js",
     "**/ux-handoff.spec.js",
     "**/registry-integration.spec.js",
     "**/webkit-focus.spec.js",
     "**/handbook-port.spec.js",
     "**/ocr.spec.js",
     "**/composer.spec.js",
+    "**/tx-lookup.spec.js",
   ],
   workers: 1,
   timeout: 60000,

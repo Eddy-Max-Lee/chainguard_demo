@@ -1,8 +1,11 @@
 """Public-only API, isolated from withdrawal data and audit signing keys."""
 
 import asyncio
+import json
+import logging
 import os
 import secrets
+import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
@@ -15,18 +18,35 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .community import CommunityStore, normalize_entity
 from .community_api import community_path, entity_lookup, prepare_analysis
 from .config import ROOT, settings
 from .handoffs import HandoffStore
+from .intelligence_store import content_key
 from .localization import localize_analysis, localize_reply
 from .public_intelligence import SOURCES, PublicIntelligence, crisis_reply
+from .report_draft import extraction_prompt, input_key, sources_for, support_reply, update_draft
+from .runtime_trace import run_scope
+from .tx_lookup import (
+    DEFAULT_BNB_RPC,
+    BNBTransactionReader,
+    ChainUnavailable,
+    InvalidTxID,
+    TransactionNotFound,
+)
 from .vision import AgictoImageOCR
 
 COOKIE = "__Secure-cg_session"
+
+
+class UncachedStaticFiles(StaticFiles):
+    def is_not_modified(self, response_headers, request_headers):
+        # A refresh must receive the file body, even with validators from an
+        # older cached page. The guard also sends Cache-Control: no-store.
+        return False
 
 
 @dataclass
@@ -38,6 +58,7 @@ class Session:
     case_id: str | None = None
     reported_entities: set = field(default_factory=set)
     ocr_receipt: dict | None = None
+    report_draft: dict | None = None
 
 
 class ImageInput(BaseModel):
@@ -66,6 +87,11 @@ class LookupInput(BaseModel):
     type: Literal["line", "social", "phone", "bank", "wallet", "url"] | None = None
 
 
+class TxLookupInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    txid: str = Field(max_length=256)
+
+
 class ReportInput(BaseModel):
     accounts: list[EntityInput] = Field(min_length=1, max_length=20)
     case_id: str = Field(min_length=1, max_length=100)
@@ -85,7 +111,7 @@ class ContinueInput(BaseModel):
     case_id: str = Field(min_length=1, max_length=100)
 
 
-def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None, image_ocr=None):
+def create_public_app(config=None, intelligence=None, cleanup_interval=60, handoffs=None, image_ocr=None, tx_reader=None):
     if config is None:
         # systemd reads EnvironmentFile as root. The unprivileged service never reads .env itself.
         config = dict(os.environ) if os.environ.get("AGICTO_API_KEY") else settings()
@@ -140,8 +166,11 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     ocr_capacity = threading.BoundedSemaphore(1)
     app.state.community = community
     lookup_capacity = threading.BoundedSemaphore(3)
+    app.state.lookup_capacity = lookup_capacity
     app.state.intelligence = intelligence
     app.state.sessions = sessions
+    tx_reader = tx_reader or BNBTransactionReader(config.get("BNB_RPC_URL") or DEFAULT_BNB_RPC)
+    app.state.tx_reader = tx_reader
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -228,6 +257,20 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             item.busy = False
             capacity.release()
 
+    def report_state(item, messages=None):
+        messages = item.messages if messages is None else messages
+        if item.report_draft and item.report_draft.get("input_key") == input_key(item.analysis, messages):
+            return item.report_draft
+        selection = None
+        model = getattr(intelligence, "model_json", None)
+        if model and sources_for(item.analysis, messages):
+            try:
+                selection = model(extraction_prompt(), [{"role": "user", "content": json.dumps({"sources": sources_for(item.analysis, messages)}, ensure_ascii=False)}])
+            except Exception:
+                # Auxiliary report extraction must never take down ordinary chat.
+                logging.getLogger(__name__).warning("Report extraction unavailable; retaining source-bound draft")
+        return update_draft(item.report_draft, item.analysis, messages, selection)
+
     @app.get("/api/health")
     def health():
         return {
@@ -267,7 +310,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     def state(request: Request):
         with lock:
             item = current(request)
-            return localize_analysis({"analysis": item.analysis, "messages": item.messages})
+            return localize_analysis({"analysis": item.analysis, "messages": item.messages, "report_draft": item.report_draft})
 
     @app.post("/api/continue")
     def continue_case(request: Request, body: ContinueInput):
@@ -280,6 +323,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             if snapshot is None:
                 raise HTTPException(404, "這次查核連結已過期或不存在，請重新貼上原文開始查核。")
             if item.case_id != body.case_id:
+                item.report_draft = None
                 item.analysis = prepare_analysis(snapshot["analysis"], snapshot["original_text"], community)
                 item.reported_entities.clear()
                 item.messages = (
@@ -301,6 +345,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 "original_text": snapshot["original_text"],
                 "created_at": snapshot["created_at"],
                 "expires_at": snapshot["expires_at"],
+                "report_draft": item.report_draft,
             }
 
     @app.delete("/api/session")
@@ -327,7 +372,13 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                 raise HTTPException(429, "目前已有圖片正在辨識，請稍後重試")
             item.busy = True
         try:
-            result = dict(image_ocr.read_data_url(body.image))
+            with run_scope(getattr(intelligence,'store',None),'圖片辨識',entry='ocr') as rec:
+                if rec:
+                    rec.input_id=rec.instant('input-images','接收圖片附件','圖片附件',kind='image',parents=[rec.root])
+                result = dict(image_ocr.read_data_url(body.image))
+                if rec:
+                    rec.result={'summary':'圖片辨識請求結束','ocr':result}
+                    result['execution_run_id']=rec.id
             receipt_id = secrets.token_urlsafe(24)
             with lock:
                 item.ocr_receipt = {"id": receipt_id, "result": result}
@@ -380,6 +431,10 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                             "included": True,
                             "text": receipt["text"],
                             "engine": receipt.get("engine", "Tesseract"),
+                            "inference": receipt.get("inference"),
+                            "execution_run_id": receipt.get("execution_run_id"),
+                            "cached": receipt.get("cached", False),
+                            "cache": receipt.get("cache", {}),
                         }
                     ]
                     result["content_status"] = (
@@ -392,24 +447,44 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                         "completed": 1,
                         "engine": receipt.get("engine", "Tesseract"),
                     }
+                registry = getattr(intelligence, "store", None)
+                fingerprint = getattr(intelligence, "fingerprint", None)
+                if registry is not None and fingerprint:
+                    registry.annotate_input_evidence(
+                        content_key(content, fingerprint), result["input_evidence"],
+                        {**raw, **{k: result[k] for k in ("ocr", "content_status") if k in result}}
+                    )
                 return result
 
             lookup = getattr(intelligence, "get_cached_analysis", None)
             cached = lookup(content) if lookup else None
             if cached is not None:
                 rate(request, 40)
-                item.analysis, item.messages, item.case_id = prepare_result(cached), [], None
-                item.reported_entities.clear()
+                with run_scope(getattr(intelligence,'store',None),content,entry='web') as rec:
+                    if rec:
+                        rec.import_input((receipt or {}).get('execution_run_id'))
+                        rec.merge_input(content)
+                        rec.analysis_key=content_key(content,intelligence.fingerprint)
+                        rec.result=cached
+                    item.analysis, item.messages, item.case_id = prepare_result(cached), [], None
+                    item.report_draft = None
+                    item.reported_entities.clear()
                 return item.analysis
         item = begin(request)
         try:
-            result = prepare_result(intelligence.analyze(content))
-            with lock:
-                item.analysis = result
-                item.reported_entities.clear()
-                item.messages = []
-                item.case_id = None
-            return result
+            with run_scope(getattr(intelligence,'store',None),content,entry='web') as rec:
+                if rec:
+                    rec.import_input((receipt or {}).get('execution_run_id'))
+                result = prepare_result(intelligence.analyze(content))
+                if rec:
+                    rec.result=result
+                with lock:
+                    item.analysis = result
+                    item.reported_entities.clear()
+                    item.messages = []
+                    item.case_id = None
+                    item.report_draft = None
+                return result
         finally:
             finish(item)
 
@@ -429,6 +504,24 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
         except ValueError as error:
             raise HTTPException(422, "請確認單一帳號的類型及格式；不接受私人網址") from error
 
+    @app.post("/api/tx/lookup")
+    def lookup_transaction(request: Request, body: TxLookupInput):
+        with lock:
+            current(request)
+            rate(request, 40, "lookup")
+        if not lookup_capacity.acquire(blocking=False):
+            raise HTTPException(429, "目前查詢較多，請稍後重試")
+        try:
+            return tx_reader.lookup(body.txid)
+        except InvalidTxID as error:
+            raise HTTPException(422, "請輸入 0x 開頭、共 66 字元的 BNB Chain 交易編號") from error
+        except TransactionNotFound as error:
+            raise HTTPException(404, "目前在 BNB Chain 查無這筆交易；請核對鏈別與交易編號") from error
+        except ChainUnavailable as error:
+            raise HTTPException(503, "鏈上服務暫不可用，請稍後再試") from error
+        finally:
+            lookup_capacity.release()
+
     @app.post("/api/report")
     def report_entity(request: Request, body: ReportInput):
         with lock:
@@ -439,7 +532,11 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             if not item.analysis or item.analysis.get("case_id") != body.case_id or item.analysis.get("level") != "high":
                 raise HTTPException(409, "僅能回報目前會話內已完成的高風險查核")
             try:
-                selected = [normalize_entity(account.value, account.type) for account in body.accounts]
+                selected = []
+                for account in body.accounts:
+                    entity = normalize_entity(account.value, account.type)
+                    if entity not in selected:
+                        selected.append(entity)
             except ValueError as error:
                 raise HTTPException(422, "帳號格式不正確") from error
             allowed = {(a["type"], a["value"]) for a in item.analysis.get("accounts", [])}
@@ -449,11 +546,21 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             reporter, signed_cookie = community.reporter_cookie(cookie)
             if cookie != signed_cookie:
                 raise HTTPException(401, "請重新整理頁面建立回報識別")
+            requested = len(selected)
             selected = [a for a in selected if (a["type"], a["value"]) not in item.reported_entities]
-            added = community.report(selected, reporter, body.case_id) if selected else 0
+            try:
+                added = community.report(selected, reporter, body.case_id) if selected else 0
+            except (sqlite3.Error, OSError) as error:
+                raise HTTPException(503, "回報暫時無法保存，請稍後重試；本次尚未確認成功。") from error
             item.reported_entities.update((a["type"], a["value"]) for a in selected)
-        return {"ok": True, "added": added,
-                "notice": "已記錄有效回報；同瀏覽器對同帳號只計一次。達三則門檻後顯示未經查證的提醒，回報則數不等於人數。"}
+        duplicates = requested - added
+        outcome = "added" if not duplicates else "already_reported" if not added else "partial"
+        notice = (
+            "先前已回報，本次未新增。" if not added else
+            f"已保存 {added} 個帳號的回報。" + (f"另有 {duplicates} 個先前已回報，本次未新增。" if duplicates else "")
+        )
+        return {"ok": True, "added": added, "duplicates": duplicates, "status": outcome,
+                "notice": notice + "同瀏覽器對同帳號只計一次；同一帳號達三則才公開提醒，回報則數不等於人數或犯罪認定。"}
 
     @app.post("/api/appeal")
     def appeal_entity(request: Request, body: AppealInput):
@@ -495,8 +602,12 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
             result = localize_reply(intelligence.chat(
                 [*item.messages, message], item.analysis, body.mode, body.region
             ))
+            draft = report_state(item, [*item.messages, message])
+            result = support_reply(result, draft, body.message, body.mode)
+            result["report_draft"] = draft
             result["sources"] = SOURCES if body.region == "TW" else []
             with lock:
+                item.report_draft = draft
                 item.messages.extend(
                     [
                         message,
@@ -509,6 +620,24 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
                     ]
                 )
             return result
+        finally:
+            finish(item)
+
+    @app.post("/api/report/draft")
+    def report_draft(request: Request):
+        with lock:
+            item = current(request)
+            if item.busy:
+                raise HTTPException(409, "請等候目前操作完成；你仍可先手動填寫報案資料")
+            rate(request, 40, "report")
+            if item.report_draft and item.report_draft.get("input_key") == input_key(item.analysis, item.messages):
+                return item.report_draft
+        item = begin(request)
+        try:
+            draft = report_state(item)
+            with lock:
+                item.report_draft = draft
+            return draft
         finally:
             finish(item)
 
@@ -531,7 +660,7 @@ def create_public_app(config=None, intelligence=None, cleanup_interval=60, hando
     # Deliberately separate from operator withdrawal data and audit signing keys.
     app.mount(
         "/",
-        StaticFiles(directory=Path(__file__).resolve().parent.parent / "public_site", html=True),
+        UncachedStaticFiles(directory=Path(__file__).resolve().parent.parent / "public_site", html=True),
         name="public",
     )
     return app

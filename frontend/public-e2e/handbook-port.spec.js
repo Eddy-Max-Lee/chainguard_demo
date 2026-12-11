@@ -38,6 +38,49 @@ async function open(page, data = basic) {
   await page.goto(site);
   await expect(page.locator("#check-button")).toBeEnabled();
 }
+test('public demo hides model metadata while retaining external-processing disclosure', async ({ page }) => {
+  await open(page, {
+    ...basic,
+    mode: 'llm',
+    model: 'Doubao-lite-32k',
+    ocr: {
+      total: 1, attempted: 1, completed: 1, status: 'completed',
+      engine: 'doubao-seed-2-0-mini-260428',
+      notice: '圖片由 Agicto 豆包模型辨識文字，可能誤讀或遺漏；請核對原圖。',
+    },
+    input_evidence: {
+      submitted_text: '虛構測試貼文', analyzed_text: '虛構測試貼文與圖片文字',
+      images: [{ included: true, status: 'completed', text: '圖片中的虛構文字', engine: 'doubao-seed-2-0-mini-260428' }],
+    },
+  });
+  await expect(page.locator('.brand')).toContainText(/demo/i);
+  await expect(page.locator('label[for="consent"]')).toContainText('第三方 AI');
+  await expect(page.locator('label[for="consent"]')).toContainText('送至');
+  await expect(page.locator('#result-mode')).toContainText('AI 分析');
+  await page.locator('#input-evidence > summary').click();
+  await page.locator('#analysis-details > summary').click();
+  await expect(page.locator('#input-evidence-body')).toContainText('辨識文字已納入查核');
+  await expect(page.locator('#image-ocr-provenance')).toContainText('可能誤讀或遺漏');
+  await expect(page.locator('body')).not.toContainText(/agicto|doubao|豆包/i);
+});
+
+test('public metadata simplification preserves literal source and OCR evidence', async ({ page }) => {
+  const original = '原文提到 Agicto、豆包與 Doubao，不代表這些名稱是系統標籤。';
+  await open(page, {
+    ...basic,
+    analyzed_text: original,
+    input_evidence: {
+      submitted_text: original, analyzed_text: original,
+      images: [{ included: true, status: 'completed', text: original, engine: 'doubao-seed-2-0-mini-260428' }],
+    },
+  });
+  await page.locator('#input-evidence > summary').click();
+  await expect(page.locator('#input-evidence-body')).toContainText(original);
+  await page.locator('#download').click();
+  await page.locator('.report-original summary').click();
+  await expect(page.locator('#report-original')).toContainText(original);
+});
+
 test("context names, linked search evidence and report preserve literal text", async ({
   page,
 }) => {
@@ -85,10 +128,8 @@ test("context names, linked search evidence and report preserve literal text", a
     "href",
     "https://example.com/evidence",
   );
-  const text = await page.evaluate(() => buildReport().text);
-  expect(text).toContain("星河交易所");
-  expect(text).toContain("https://example.com/evidence");
-  expect(text).toContain("2026-12-07T12:00:00+00:00");
+  await page.locator('#download').click();
+  await expect(page.locator('#police-evidence')).toHaveValue(/https:\/\/example.com\/evidence/);
   await page.setViewportSize({ width: 375, height: 900 });
   expect(
     await page.evaluate(
@@ -104,7 +145,8 @@ test('author notice is visible with source attribution and original statement', 
   await expect(page.locator('#repost-accounts')).toContainText('@andregodoy251');
   await expect(page.locator('#repost-status')).toContainText('原作者');
   await expect(page.locator('#repost-evidence a')).toHaveAttribute('href','https://www.threads.com/@megstock2023/post/Dgo57I4GFiv');
-  expect(await page.evaluate(()=>buildReport().text)).toContain('Dgo57I4GFiv');
+  await page.locator('#download').click();
+  await expect(page.locator('#police-evidence')).toHaveValue(/Dgo57I4GFiv/);
 });
 test('structured accounts and retrieval conclusions show roles and literal evidence',async({page})=>{
   await open(page,{...basic,account_entities:[
@@ -118,11 +160,12 @@ test('structured accounts and retrieval conclusions show roles and literal evide
   await expect(page.locator('#account-entities')).toContainText('被引用／原作者');
   await expect(page.locator('#account-assessments')).toContainText('來源有冒用指稱');
   await expect(page.locator('#account-assessments')).toContainText('@test_writer 冒用本人身分');
-  expect(await page.evaluate(()=>buildReport().text)).toContain('https://example.com/statement');
+  await page.locator('#download').click();
+  await expect(page.locator('#police-evidence')).toHaveValue(/https:\/\/example.com\/statement/);
 });
 for (const width of [1280, 375])
   test.describe(`handbook ${width}`, () => {
-    test.use({ viewport: { width, height: 900 } });
+    test.use({ viewport: { width, height: 900 }, screen: { width, height: 900 }, deviceScaleFactor: width < 768 ? 3 : 1, isMobile: width < 768, hasTouch: width < 768 });
     test("keeps exact handbook art and collapses complete evidence", async ({
       page,
     }) => {
@@ -255,14 +298,19 @@ test("strict evidence, immutable report, Threads labels and preserved chat error
   await expect(page.locator("#messages")).toContainText("Threads 上的提問");
   await expect(page.locator("#messages")).toContainText("Threads 公開回覆");
   await page.locator("#post").fill("尚未送出的草稿內容");
-  const downloaded = page.waitForEvent("download");
   await page.locator(".report-button").click();
+  await page.locator('.report-original summary').click();
+  await expect(page.locator('#report-original')).toContainText('我今天要提領自己的存款');
+  await page.locator('#report-include-original').check();
+  await page.evaluate(()=>{const create=window.createReportPdf;window.createReportPdf=(text,images)=>{window.exportedText=text;return create(text,images);};});
+  const downloaded = page.waitForEvent("download");
+  await page.locator('#report-download').click();
   const report = await downloaded;
-  const stream = await report.createReadStream();
-  let text = "";
-  for await (const chunk of stream) text += chunk.toString();
+  expect(report.suggestedFilename()).toMatch(/\.pdf$/);
+  const text = await page.evaluate(()=>window.exportedText);
   expect(text).toContain("我今天要提領自己的存款");
   expect(text).not.toContain("尚未送出的草稿內容");
+  await page.locator('#report-close').click();
   await page.route("**/api/chat", (r) => r.abort());
   await page.locator("#chat-input").fill("我需要幫忙");
   await page.locator("#send").click();

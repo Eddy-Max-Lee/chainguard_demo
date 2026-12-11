@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 const site=process.env.UX_BASE_URL||'http://127.0.0.1:8779/';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=','base64');
 for(const width of [1280,375]) test.describe(`combined composer ${width}`,()=>{
- test.use({viewport:{width,height:900},isMobile:width===375,hasTouch:width===375});
+ test.use({viewport:{width,height:900},screen:{width,height:900},deviceScaleFactor:width===375?3:1,isMobile:width===375,hasTouch:width===375});
  async function open(page){
   await page.route('**/api/session',r=>r.fulfill({json:r.request().method()==='GET'?{analysis:{level:'high',title:'有風險訊號',summary:'請暫停查證',signals:[{label:'陌生人／網路投資老師引導',quote:'稳赚不赔，先缴税才能出金'}],analyzed_text:'稳赚不赔，先缴税才能出金',links:[],addresses:[],data_gaps:[],mode:'rules_fallback'},messages:[]}:{ready:true}}));
   await page.goto(site);await expect(page.locator('#check-button')).toBeEnabled();

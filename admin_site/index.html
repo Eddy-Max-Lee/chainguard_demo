@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>ChainGuard 管理後台</title>
+    <title>ChainGuard 管理後台 · Demo</title>
     <link rel="stylesheet" href="__ASSET__/admin.css" />
   </head>
   <body>
     <section id="loginpanel" class="loginpanel">
       <form id="loginform" class="panel loginbox">
         <div class="eyebrow">SECURITY OPERATIONS</div>
-        <h1>◈ ChainGuard 後台</h1>
+        <h1>◈ ChainGuard 後台 · Demo</h1>
         <p>請輸入管理密碼以存取查核紀錄與威脅情報。</p>
         <label for="password">管理密碼</label
         ><input
@@ -26,12 +26,13 @@
     <div id="workspace" hidden>
       <aside>
         <h1>◈ ChainGuard</h1>
-        <small>THREAT INTELLIGENCE / LIVE</small>
+        <small>THREAT INTELLIGENCE / DEMO</small>
         <nav>
           <button class="active" id="navall">▤ <span>辨識任務</span></button
           ><button id="navrisk">◉ <span>高風險案件</span></button
           ><button id="naverror">⚠ <span>執行異常</span></button
-          ><button id="navgraph">◈ <span>跨帳號威脅圖譜</span></button>
+          ><button id="navgraph">◈ <span>跨帳號威脅圖譜</span></button
+          ><button id="navcommunity">⚑ <span>回報與申訴</span></button>
         </nav>
         <div><small>● INTELLIGENCE DATABASE</small></div>
       </aside>
@@ -39,15 +40,17 @@
         <header>
           <div>
             <div class="eyebrow">SECURITY OPERATIONS / TRACE EXPLORER</div>
-            <h2>辨識任務工作台</h2>
-            <p class="sub">追蹤每一次 AI 防詐辨識的工具調用、證據與輸出。</p>
+            <h2>辨識任務工作台 · Demo</h2>
+            <p class="sub">Demo 示範介面；模型資訊與查核紀錄依實際執行結果呈現。</p>
           </div>
           <div class="controls">
-            <button class="secondary" id="refresh">重新整理</button
+            <button class="secondary" id="overview">Overview</button
+            ><button class="secondary" id="refresh">重新整理</button
             ><button class="secondary" id="logout">登出</button
             ><button class="primary" id="newtask">＋ 新增查核</button>
           </div>
         </header>
+        <p id="livestatus" role="status">● 即時連線</p>
         <div class="stats" id="stats"></div>
         <div id="operations">
           <section class="panel">
@@ -148,6 +151,11 @@
             <div class="logs" id="logs" aria-live="polite"></div>
           </section>
         </div>
+        <section id="community" class="panel" hidden>
+          <div class="toolbar"><div><h3>回報與申訴</h3><p>回報與申訴加密保存三十天。回報未經官方查證，不代表犯罪認定；接受申訴會暫停公開該帳號的回報次數。</p><small id="community-count"></small></div></div>
+          <p id="community-status" role="status"></p>
+          <div id="community-items"></div>
+        </section>
         <p class="note">
           資料來自目前專案的威脅資料庫，保留七天；最多載入最近 200
           筆任務。歷史紀錄沒有留存的步驟與耗時顯示為未知。風險初篩不是犯罪認定；未命中不代表安全。
@@ -176,6 +184,8 @@
       </div>
     </dialog>
     <div id="toast" class="toast hidden"></div>
+    <script src="__ASSET__/workflow.js" defer></script>
+    <script src="__ASSET__/trace.js" defer></script>
     <script src="__ASSET__/admin.js" defer></script>
   </body>
 </html>

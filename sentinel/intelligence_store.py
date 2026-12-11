@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .localization import traditional_output
+from .runtime_trace import RUN, run_scope, stage
 
 THREADS_HOSTS = {"threads.net", "www.threads.net", "threads.com", "www.threads.com"}
 TRACKING = {"fbclid", "gclid", "igshid", "igsh", "ref_src"}
@@ -222,6 +223,23 @@ class IntelligenceStore:
                 ),
             )
 
+    def annotate_input_evidence(self, key, evidence, analysis):
+        """Attach public input provenance to an existing observation, never to shared cache."""
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT detail FROM intelligence_records WHERE kind='post' AND value=?", (key,)
+            ).fetchone()
+            if row is None:
+                return
+            detail = json.loads(row['detail'])
+            saved = detail.get('analysis') or analysis
+            provenance = {k: analysis[k] for k in ('ocr', 'content_status', 'has_images', 'data_gaps') if k in analysis}
+            detail['analysis'] = {**saved, **provenance, 'input_evidence': evidence}
+            connection.execute(
+                "UPDATE intelligence_records SET detail=? WHERE kind='post' AND value=?",
+                (json.dumps(detail, ensure_ascii=False), key),
+            )
+
     def list_records(self, kind=None, query="", limit=50):
         self.prune()
         with self.connect() as c:
@@ -284,6 +302,9 @@ class IntelligenceStore:
         cutoff = self.clock() - self.RETENTION
         with self.connect() as c:
             c.execute("DELETE FROM intelligence_cache WHERE checked<=?", (cutoff,))
+            if c.execute("SELECT 1 FROM sqlite_master WHERE name='intelligence_runs'").fetchone():
+                c.execute('DELETE FROM intelligence_run_events WHERE run_id IN (SELECT id FROM intelligence_runs WHERE started<=?)',(cutoff,))
+                c.execute('DELETE FROM intelligence_runs WHERE started<=?',(cutoff,))
             c.execute("DELETE FROM intelligence_records WHERE last_checked<=?", (cutoff,))
             c.execute("DELETE FROM intelligence_sources WHERE checked<=?", (cutoff,))
 
@@ -303,7 +324,7 @@ class IntelligenceCacheMixin:
             else None
         )
         settings = {
-            "policy": "public-intelligence-v9-conditional-doubao-images",
+            "policy": "public-intelligence-v10-grounded-risk-target-search",
             "model": self.agent.model,
             "base": self.agent.base,
             "effort": self.agent.effort,
@@ -322,9 +343,19 @@ class IntelligenceCacheMixin:
             return lookup()
         with self.store.singleflight(kind, key, scope):
             cached = self.store.get(kind, key, scope)
+            rec=RUN.get()
+            family='wallet' if kind=='wallet' else 'external'
+            parent=rec.entity(family,key) if rec else None
             if cached:
+                if rec:
+                    rec.instant('tool-'+family+'-0','讀取安全情報快取',key,kind='cache',parents=[parent],output=cached.get('cache'))
                 return cached
-            result = {k: v for k, v in lookup().items() if k != "raw"}
+            unavailable = kind=='wallet' and not (self.addresses.key and self.addresses.secret)
+            with stage('family-wallet' if unavailable else 'tool-'+family+'-0','地址情報未設定' if unavailable else 'GoPlus 地址情報' if kind=='wallet' else 'GoPlus 網址安全',key,kind='rule' if unavailable else 'tool',parents=[parent] if parent else None,input_data={'target':key,'scope':scope}) as event:
+                result = {k: v for k, v in lookup().items() if k != "raw"}
+                if event:
+                    event['status']='skipped' if unavailable else result.get('status','completed')
+                    event['output']=result
             result["cached"] = False
             successful = result.get("status") in (
                 {"flagged", "not_listed"} if kind == "url" else {"ok"}
@@ -347,6 +378,7 @@ class IntelligenceCacheMixin:
         from .entity_search import validate_entities
         from .fraud_domains import validate_domains
         from .risk import SIGNALS
+        from .public_risk import INTENTS, validate_observations
 
         def lookup():
             data = self.model_json(prompt, [{"role": "user", "content": text[:8000]}])
@@ -373,6 +405,8 @@ class IntelligenceCacheMixin:
                 "named_entities": validate_entities(data.get("named_entities"), text),
                 "account_entities": extract_accounts(data.get('account_entities'), text),
                 "domains": validate_domains(data.get("domains"), text),
+                "post_intent": data.get("post_intent") if isinstance(data.get("post_intent"), str) and data["post_intent"] in INTENTS else None,
+                "risk_observations": validate_observations(data.get("risk_observations"), text),
             }
 
         if not self.store:
@@ -388,12 +422,24 @@ class IntelligenceCacheMixin:
             return result
 
     def _link_lookup(self, url):
+        rec=RUN.get()
+        if rec:
+            rec.entity('external',url,{'normalized':canonical_url(url) or url},identity=canonical_url(url) or url)
         result = self._component(
             "url", canonical_url(url) or url, "goplus-phishing-v1", lambda: self.checker.lookup(url)
         )
         index = getattr(self, "fraud_domains", None)
         # The local list is read fresh each time and never stored in the GoPlus cache entry.
-        return {**result, "tw_lists": index.lookup(url)} if index is not None else result
+        if index is None:
+            return result
+        rec=RUN.get()
+        parent=rec.entity('external',url,identity=canonical_url(url) or url) if rec else None
+        with stage('tool-external-1','台灣涉詐網址清單',url,parents=[parent] if parent else None) as event:
+            listed=index.lookup(url)
+            if event:
+                event['status']=listed.get('status','completed')
+                event['output']=listed
+        return {**result, 'tw_lists':listed}
 
     def _wallet_lookup(self, descriptor):
         address = descriptor["address"]
@@ -582,6 +628,16 @@ class IntelligenceCacheMixin:
 
     @traditional_output
     def analyze(self, content, source=None):
+        with run_scope(self.store, content, source, entry='threads' if source else 'analysis') as rec:
+            if rec:
+                rec.merge_input(content)
+                rec.analysis_key=content_key(content,self.fingerprint)
+            result=self._analyze_registered(content,source)
+            if rec:
+                rec.result=result
+            return result
+
+    def _analyze_registered(self, content, source=None):
         if not self.store:
             return self._analyze(content)
         key = content_key(content, self.fingerprint)

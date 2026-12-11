@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const base = new URL("./api/", window.location.href);
-let activeMode = "general",
+let activeMode = "emotional",
   busy = false,
   analysis = null,
   transcript = [];
@@ -13,6 +13,12 @@ function node(tag, text, className) {
   if (text !== undefined) e.textContent = text;
   if (className) e.className = className;
   return e;
+}
+function publicOCRNotice(notice) {
+  return String(notice || "").replace(
+    /Agicto(?:\s*(?:豆包(?:模型)?|doubao[\w.-]*))?|豆包(?:模型)?|doubao[\w.-]*/gi,
+    "第三方 AI 文字辨識服務",
+  );
 }
 function notice(text) {
   $("notice").hidden = !text;
@@ -31,7 +37,7 @@ function showError(action, text) {
   } else if (action === "chat") {
     $("chat-status").textContent = text;
     $("chat-status").classList.add("is-error");
-  } else if (["lookup", "flag", "appeal", "appeal-status"].includes(action)) {
+  } else if (["lookup", "tx", "flag", "appeal", "appeal-status"].includes(action)) {
     const target = $(action + "-error");
     target.textContent = text;
     target.hidden = false;
@@ -44,6 +50,7 @@ function clearErrors() {
   for (const id of [
     "ocr-error",
     "lookup-error",
+    "tx-error",
     "flag-error",
     "appeal-error",
     "appeal-status-error",
@@ -59,6 +66,7 @@ function setBusy(value, action) {
     "image-add",
     "image-remove",
     "lookup-button",
+    "tx-button",
     "flag-button",
     "appeal-button",
     "appeal-status-button",
@@ -66,6 +74,8 @@ function setBusy(value, action) {
     $(id).disabled = value;
   $("lookup-button").textContent =
     value && action === "lookup" ? "查詢中…" : "查詢";
+  $("tx-button").textContent =
+    value && action === "tx" ? "查證中…" : "查證交易";
   $("check-button").disabled = value;
   $("post").disabled = value;
   $("consent").disabled = value;
@@ -81,7 +91,7 @@ function setBusy(value, action) {
       : "訊息會傳送至 AI 服務。";
   document.body.classList.toggle("is-busy", value);
 }
-async function api(path, body, method) {
+async function api(path, body, method, timeoutMs = 110000) {
   const options = {
     method: method || (body === undefined ? "GET" : "POST"),
     headers: { "X-ChainGuard-Request": "1" },
@@ -93,7 +103,7 @@ async function api(path, body, method) {
   }
   const controller = new AbortController();
   options.signal = controller.signal;
-  const timeout = setTimeout(() => controller.abort(), 110000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(
       new URL(path.replace(/^\//, ""), base),
@@ -163,9 +173,14 @@ const SCAM_STAGES = [
         "愛你",
         "想你",
         "喜歡你",
+        "喜歡我",
+        "交往",
+        "在一起",
         "早安",
         "晚安",
         "報備",
+        "自拍",
+        "生活照",
         "視訊",
         "見面",
         "結婚",
@@ -184,7 +199,8 @@ const SCAM_STAGES = [
         "感情詐騙常和投資詐騙接在一起。愛情和投資一扯在一起，就是該停下來的時候。",
       signs: [
         "在交友軟體、社群或「傳錯訊息」認識",
-        "很快就叫你寶貝、說想跟你結婚",
+        "很快就叫你寶貝、說很喜歡你、想跟你交往或結婚",
+        "很積極主動報備行程、常傳自拍或生活照，讓你覺得很熟",
         "說自己在國外工作，一直有理由不能視訊或見面",
         "聊著聊著，提到有內線、想帶你一起投資",
         "照片或視訊也可能經過偽造，無法單靠畫面確認身分",
@@ -374,6 +390,7 @@ const entityLabels = {
 };
 function renderSearchEvidence(data) {
   const entities = data.named_entities || [];
+  const searchEntities = [...entities, ...(data.search_check?.entities || [])];
   $("names-section").hidden = !entities.length;
   $("named-entities").replaceChildren(
     ...entities.map((e) => {
@@ -404,7 +421,7 @@ function renderSearchEvidence(data) {
   $("search-findings").replaceChildren(
     ...(search?.findings || []).map((f) => {
       const name =
-        entities.find((e) => e.id === f.entity_id)?.mention || "名稱";
+        searchEntities.find((e) => e.id === f.entity_id)?.mention || "名稱";
       return node(
         "p",
         `${name}：${f.summary}［${(f.source_ids || []).join("、")}］`,
@@ -443,7 +460,7 @@ function renderInputEvidence(data) {
   if (images.length) {
     for (const [i, image] of images.entries()) {
       panel.append(node("h4", `圖片 ${i + 1}：${image.included ? "辨識文字已納入查核" : "未納入查核"}`),
-        node("p", `辨識狀態：${image.status === "completed" ? "完成" : image.status} · ${image.engine || "OCR"}`),
+        node("p", `辨識狀態：${image.status === "completed" ? "完成" : image.status} · OCR 文字辨識`),
         node("pre", image.text || "未取得辨識文字"));
     }
   } else if (data.ocr) {
@@ -523,7 +540,7 @@ function renderAnalysis(data) {
     data.mode === "cached_intelligence"
       ? "歷史情報 · 本次未呼叫 AI"
       : data.mode === "llm"
-        ? `${data.cache?.hit ? "沿用 " : ""}AI 分析 · ${data.model}`
+        ? `${data.cache?.hit ? "沿用 " : ""}AI 分析`
         : "規則式備援 · 非 AI";
   const level = RISK_LEVELS[data.level] || RISK_LEVELS.unknown;
   const meter = node("span", undefined, "risk-meter");
@@ -580,7 +597,7 @@ function renderAnalysis(data) {
     const incomplete = ocr.status === "partial" || ocr.status === "unavailable"
       ? "部分或全部圖片未取得文字，不能據此排除風險。"
       : "辨識文字仍可能有誤字或遺漏。";
-    $("image-ocr-provenance").textContent = `圖片文字來源：${ocr.engine || "未提供"}；共 ${count(ocr.total)} 張圖片，已嘗試 ${count(ocr.attempted)} 張、成功辨識 ${count(ocr.completed)} 張。${incomplete}請對照原圖核對錢包地址、帳號與數字；這不代表已查證圖片真偽。${ocr.notice || ""}`;
+    $("image-ocr-provenance").textContent = `圖片文字辨識：共 ${count(ocr.total)} 張圖片，已嘗試 ${count(ocr.attempted)} 張、成功辨識 ${count(ocr.completed)} 張。${incomplete}請對照原圖核對錢包地址、帳號與數字；這不代表已查證圖片真偽。${publicOCRNotice(ocr.notice)}`;
   } else {
     $("image-ocr-provenance").textContent = "";
   }
@@ -728,12 +745,14 @@ function leaveCase() {
 }
 
 function restoreState(state) {
+  if (analysis && state.analysis?.analyzed_text !== analysis.analyzed_text) reportEditor.reset();
   if (state.analysis) {
     renderAnalysis(state.analysis);
     $("post").value = state.original_text ?? state.analysis.analyzed_text ?? "";
     $("post").dispatchEvent(new Event("input"));
   }
   transcript = state.messages || [];
+  reportEditor.offer(state.report_draft);
   renderHistory(transcript);
 }
 function message(role, content, mode, source) {
@@ -744,7 +763,7 @@ function message(role, content, mode, source) {
       source === "threads"
         ? role === "user"
           ? "Threads 上的提問"
-          : "ChainGuard · Threads 公開回覆"
+          : "幣雷偵 · Threads 公開回覆"
         : role === "user"
           ? "你"
           : mode === "rules_fallback"
@@ -754,8 +773,8 @@ function message(role, content, mode, source) {
               : mode === "grounded_information"
                 ? "已核對的法律求助資訊"
                 : mode === "scripted"
-                  ? "ChainGuard"
-                  : "ChainGuard · AI",
+                  ? "幣雷偵"
+                  : "幣雷偵 · AI",
     ),
   );
   e.append(node("p", content));
@@ -960,6 +979,7 @@ $("check-form").addEventListener("submit", (e) => {
       showLoading(false);
     }
     leaveCase();
+    reportEditor.reset();
     renderAnalysis(result);
     transcript = [];
     $("messages").replaceChildren();
@@ -972,6 +992,58 @@ $("check-form").addEventListener("submit", (e) => {
       $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
+// 每個模式各有自己的開場白、提示詞和輸入框提示
+const MODE_COPY = {
+  emotional: {
+    welcome: "嗨，我在這裡。發生什麼事都可以慢慢說，不用整理好，也不怕說錯。",
+    placeholder: "想說什麼都可以…",
+    suggestions: [
+      ["我好像被騙了，很自責", "我好像被騙了，現在很自責，覺得自己很笨。"],
+      ["不敢跟家人說", "我被騙了，不敢跟家人說，怕被罵。"],
+      ["睡不著，一直在想", "我這幾天都睡不著，一直在想被騙的事。"],
+    ],
+  },
+  general: {
+    welcome: "跟我說說現在的狀況，我們一起想下一步要做什麼。",
+    placeholder: "例如：我已經轉帳了，現在要先做什麼？",
+    suggestions: [
+      ["已經轉帳，先做什麼？", "我已經轉帳給對方了，現在最先要做什麼？"],
+      ["對方還在傳訊息，要回嗎？", "對方還一直傳訊息給我，我要回嗎？還是直接封鎖？"],
+      ["怎麼跟家人開口？", "我想跟家人說我被騙了，該怎麼開口？"],
+    ],
+  },
+  legal: {
+    welcome: "報案流程、要準備的證據、銀行能不能先止付，都可以問。我會照你選的地區回答；我不是律師，重要的事請再跟警察或律師確認。",
+    placeholder: "例如：去報案要帶哪些東西？",
+    suggestions: [
+      ["報案要帶什麼？", "我要去報案，需要準備哪些資料和證據？"],
+      ["銀行能先止付嗎？", "我剛匯款到詐騙帳戶，可以請銀行先止付或圈存嗎？"],
+      ["錢有機會拿回來嗎？", "被騙的錢有機會拿回來嗎？要走什麼程序？"],
+    ],
+  },
+};
+function applyMode(mode) {
+  const copy = MODE_COPY[mode];
+  if (!copy) return;
+  const box = $("chat-suggestions");
+  box.replaceChildren(
+    ...copy.suggestions.map(([label, text]) => {
+      const b = node("button", label);
+      b.type = "button";
+      b.dataset.suggestion = text;
+      return b;
+    }),
+  );
+  box.classList.remove("is-switching");
+  void box.offsetWidth;
+  box.classList.add("is-switching");
+  // 還沒開始對話時，才換開場白
+  const msgs = $("messages").querySelectorAll(".message");
+  const welcome = $("messages").querySelector(".welcome-text");
+  if (msgs.length === 1 && welcome) welcome.textContent = copy.welcome;
+  // 從查核連結接續時，保留「接著問這次查核」的提示
+  if ($("continuation-note").hidden) $("chat-input").placeholder = copy.placeholder;
+}
 document.querySelectorAll("[data-mode]").forEach((button) =>
   button.addEventListener("click", () => {
     activeMode = button.dataset.mode;
@@ -979,14 +1051,15 @@ document.querySelectorAll("[data-mode]").forEach((button) =>
       b.classList.toggle("active", b === button);
       b.setAttribute("aria-pressed", String(b === button));
     });
+    applyMode(activeMode);
   }),
 );
-document.querySelectorAll("[data-suggestion]").forEach((button) =>
-  button.addEventListener("click", () => {
-    $("chat-input").value = button.dataset.suggestion;
-    $("chat-input").focus();
-  }),
-);
+$("chat-suggestions").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-suggestion]");
+  if (!button) return;
+  $("chat-input").value = button.dataset.suggestion;
+  $("chat-input").focus();
+});
 $("chat-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const content = $("chat-input").value.trim();
@@ -999,6 +1072,7 @@ $("chat-form").addEventListener("submit", (e) => {
     });
     message("user", content);
     message("assistant", reply.reply, reply.mode);
+    reportEditor.offer(reply.report_draft);
     addSources(reply.sources);
     transcript.push(
       { role: "user", content },
@@ -1012,171 +1086,9 @@ $("chat-form").addEventListener("submit", (e) => {
     $("chat-input").value = "";
   });
 });
-// 6 下載「人看得懂」的查核報告（純文字），可直接提供給 165 或銀行
-function buildReport() {
-  const now = new Date();
-  const time = now.toLocaleString("zh-TW", { hour12: false });
-  const H = (t) => `\n【${t}】`;
-  const out = ["ChainGuard 查核報告", `產生時間：${time}`];
-  const links = analysis
-    ? [...(analysis.links || []), ...(analysis.addresses || [])]
-    : [];
+// One editor serves both report entry points; raw chat is never auto-exported.
+const reportEditor = window.createReportEditor({ api, getAnalysis: () => analysis, getRegion: () => $("region").value });
 
-  // 1. 重點摘要：承辦人員或家人只看這段也能懂
-  out.push(H("重點摘要"));
-  if (analysis) {
-    const level = RISK_LEVELS[analysis.level] || RISK_LEVELS.unknown;
-    out.push(`・風險等級：${level.name}（${level.hint}）`);
-    if (analysis.cache)
-      out.push(
-        `・情報來源：${analysis.cache.hit ? "沿用先前結果" : "本次整理（部分情報可能沿用快取）"}；查核時間：${analysis.cache.checked_at || "未提供"}；有效至：${analysis.cache.expires_at || "僅供歷史紀錄"}`,
-      );
-    const stages = detectStages(analysis);
-    const last = stages.map((s) => s.hit).lastIndexOf(true);
-    if (last >= 0) {
-      const kind = stages[0].isRomance ? "，可能與感情＋投資詐騙手法相似" : "";
-      out.push(
-        `・可能階段：殺豬盤第 ${last + 1} 步「${stages[last].label}」${kind}（依內容推測，非認定）`,
-      );
-    }
-    const quotes = (analysis.signals || [])
-      .slice(0, 3)
-      .map((s) => `「${s.quote}」`);
-    if (quotes.length) out.push(`・關鍵話術：${quotes.join("、")}`);
-    if (links.length)
-      out.push(
-        `・涉及網址／地址：${links.map((l) => l.url || l.address).join("、")}`,
-      );
-    out.push(`・結論：${analysis.title || ""}。${analysis.summary || ""}`);
-  } else {
-    out.push("・這次還沒有查核結果。");
-  }
-
-  // 2. 報案清單
-  out.push(
-    H("報案時請準備"),
-    "☐ 這份報告",
-    "☐ 轉帳或交易紀錄（時間、金額、對方帳號）",
-    "☐ 若是加密貨幣：交易編號（TxID）、對方錢包地址、使用的交易所",
-    "☐ 和對方的完整對話截圖（包含對方的帳號頁面）",
-    "☐ 對方給的網址、App 名稱或群組名稱",
-    "撥打 165 反詐騙諮詢專線，或到最近的警察局報案。",
-  );
-
-  // 3. 詳細內容
-  if (analysis) {
-    out.push(H("詳細內容"));
-    if (analysis.account_entities?.length) {
-      out.push("結構化帳號：");
-      for (const a of analysis.account_entities) out.push(`@${a.handle}；平台：${a.platform}；角色候選：${a.role}`,a.quote);
-      out.push("帳號檢索：",analysis.account_check?.notice || "尚未搜尋");
-      for (const a of analysis.account_check?.assessments || []) out.push(`${a.account_id}：${a.verdict}；${a.summary}`,...(a.evidence || []).map(e => `${e.source_id}：${e.quote}`));
-      for (const s of analysis.account_check?.sources || []) out.push(`${s.id} · ${s.title}：${s.url}`);
-    }
-    if (analysis.repost_check) {
-      out.push("帳號與內容來源：", analysis.repost_check.notice || "");
-      for (const e of analysis.repost_check.evidence || []) out.push(e.url, e.quote);
-    }
-    if (analysis.input_evidence) {
-      const e = analysis.input_evidence;
-      out.push("本次查核輸入：", e.submitted_text || "僅圖片、無手動文字");
-      for (const [i, image] of (e.images || []).entries())
-        out.push(`圖片 ${i + 1}：${image.included ? "辨識文字已納入" : "未納入"}；${image.status}`, image.text || "");
-      if (!e.images?.length) out.push("未附加圖片");
-    }
-    const nums = ["一", "二", "三", "四"];
-    let n = 0;
-    if (analysis.signals?.length) {
-      out.push(`${nums[n++]}、值得注意的訊號`);
-      analysis.signals.forEach((s, i) =>
-        out.push(`  ${i + 1}. ${s.label}`, `     原文：「${s.quote}」`),
-      );
-    }
-    if (links.length) {
-      out.push(`${nums[n++]}、連結與地址查詢`);
-      links.forEach((l) => {
-        const flags = l.flags?.length
-          ? `命中風險標籤：${l.flags.join("、")}`
-          : l.status === "ok"
-            ? "未命中已知標籤（不代表安全）"
-            : "情報未取得";
-        out.push(
-          `  - ${l.url || l.address}（${l.provider || "GoPlus"}：${l.notice || flags}）`,
-        );
-        if (l.tw_lists && l.provider !== l.tw_lists.provider)
-          out.push(`    ${l.tw_lists.provider}：${l.tw_lists.notice || "未比對"}`);
-      });
-    }
-    if (analysis.named_entities?.length) {
-      out.push("辨識出的名稱（原文描述，尚待查證）：");
-      for (const e of analysis.named_entities)
-        out.push(
-          `${entityLabels[e.type] || "名稱"}：${e.mention}；候選正式名稱：${e.canonical_name || e.mention}`,
-          `原文描述：${e.context_role || "待確認"}；原文證據：${e.quote}`,
-        );
-    }
-    if (analysis.search_check) {
-      const s = analysis.search_check;
-      out.push(
-        "搜尋查證：",
-        `${s.provider} · ${s.checked_at || "未搜尋"}`,
-        s.notice || s.status,
-      );
-      for (const q of s.queries || [])
-        out.push(`查詢：${q.query}（${q.status}）`);
-      for (const f of s.findings || [])
-        out.push(`${f.entity_id}：${f.summary}［${f.source_ids.join("、")}］`);
-      for (const source of s.sources || [])
-        out.push(
-          `${source.id} · ${source.title}：${source.url}`,
-          source.content,
-        );
-    }
-    if (analysis.final_summary) out.push("綜合總結：", analysis.final_summary);
-    if (analysis.fact_check)
-      out.push(
-        "事實查核：",
-        analysis.fact_check.notice || analysis.fact_check.status || "",
-        analysis.fact_check.feedback || "",
-        ...(analysis.fact_check.sources || []).map((s) => s.url || ""),
-      );
-    out.push(
-      `${nums[n++]}、查核的原文`,
-      analysis.analyzed_text || "（未保留已查核的原文）",
-    );
-  }
-  if (transcript.length) {
-    out.push(H("聊天紀錄"));
-    transcript.forEach((m) =>
-      out.push(
-        `${m.source === "threads" ? (m.role === "user" ? "Threads 上的提問" : "ChainGuard · Threads 公開回覆") : m.role === "user" ? "我" : "ChainGuard"}：${m.content}`,
-      ),
-    );
-  }
-  out.push(
-    "",
-    "說明：本報告為風險初篩與一般支持資訊，不是律師意見或犯罪認定。",
-  );
-  return { text: out.join("\n"), now };
-}
-function downloadReport() {
-  const { text, now } = buildReport();
-  const pad = (n) => String(n).padStart(2, "0");
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-  const url = URL.createObjectURL(
-    new Blob(["\ufeff" + text], { type: "text/plain;charset=utf-8" }),
-  );
-  const a = node("a");
-  a.href = url;
-  a.download = `ChainGuard查核報告-${stamp}.txt`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-document
-  .querySelectorAll("[data-download]")
-  .forEach((b) => b.addEventListener("click", downloadReport));
 
 // 10 未付款／已付款分流
 function setPaidTab(paid) {
@@ -1228,6 +1140,7 @@ $("clear-yes").addEventListener("click", () =>
     leaveCase();
     analysis = null;
     transcript = [];
+    reportEditor.reset();
     resetImage();
     $("post").value = "";
     $("consent").checked = false;
@@ -1395,6 +1308,7 @@ function sourceDate(value) {
 }
 function renderLookup(data, query) {
   const count = data.reports?.count || 0;
+  const reportState = data.reports?.status;
   const official = data.official || [];
   $("lookup-result").dataset.level =
     count || official.length ? "medium" : "clear";
@@ -1404,7 +1318,11 @@ function renderLookup(data, query) {
     ? `${count} 則有效回報（使用者提供，未經官方查證）`
     : official.length
       ? "有官方公告資料"
-      : "目前沒有可公開的回報紀錄";
+      : reportState === "below_threshold"
+        ? "已有回報，尚未達公開門檻"
+        : reportState === "suppressed"
+          ? "回報資料已暫停公開"
+          : "目前沒有可公開的回報紀錄";
   $("lookup-type-label").textContent = TYPE_LABELS[data.type] || "帳號";
   $("lookup-value").textContent = data.value || query;
   const sources = official.map((o) =>
@@ -1433,7 +1351,7 @@ function renderLookup(data, query) {
   sources.push(
     node(
       "li",
-      `使用者回報：${count} 則有效回報。${reportStatus[data.reports?.status] || "未經官方查證"}${data.reports?.last_at ? `；最近回報：${sourceDate(data.reports.last_at)}` : ""}`,
+      `使用者回報：${reportState === "below_threshold" ? "已有回報，尚未達公開門檻。" : reportState === "suppressed" ? "資料已暫停公開。" : `${count} 則有效回報。`}${reportStatus[reportState] || "未經官方查證"}${data.reports?.last_at ? `；最近回報：${sourceDate(data.reports.last_at)}` : ""}`,
     ),
   );
   const intel = data.chain_risk || data.url_risk || data.intelligence;
@@ -1488,6 +1406,73 @@ $("lookup-form").addEventListener("submit", (e) => {
 $("lookup-to-check").addEventListener("click", () =>
   setTimeout(() => $("post").focus(), 300),
 );
+function renderTransaction(data) {
+  reportEditor.transaction(data);
+  const status = {
+    success: "鏈上執行成功",
+    failed: "鏈上執行失敗",
+    unavailable: "收據尚未取得，不能判定成功",
+  }[data.execution_status] || "收據狀態暫無資料";
+  const kind = {
+    native_transfer: "原生 BNB 轉帳",
+    contract_interaction: "合約互動（代幣數量未解析）",
+    contract_creation: "建立合約（代幣數量未解析）",
+  }[data.interaction_kind] || "交易類型暫無資料";
+  const values = [
+    ["來源", data.chain === "BNB Chain" ? "BNB Chain" : "暫無資料"],
+    ["交易編號", data.txid],
+    ["轉出地址", data.from_address || "暫無資料"],
+    ["接收地址", data.to_address || "暫無資料"],
+    ["原生 BNB 金額", `${data.native_value_bnb} BNB`],
+    ["交易類型", kind],
+    ["區塊號碼", data.block_number == null ? "暫無資料" : String(data.block_number)],
+    ["交易時間", data.block_time ? sourceDate(data.block_time) : "暫無資料"],
+    ["收據狀態", status],
+    ["查詢時間", data.checked_at ? sourceDate(data.checked_at) : "暫無資料"],
+  ];
+  const details = node("dl");
+  for (const [label, value] of values) {
+    details.append(node("dt", label), node("dd", value));
+  }
+  const evidence = node("p", data.evidence_notice || "鏈上交易狀態不代表收款者安全、詐騙認定或資金可追回。");
+  const valueNotice = node("p", data.value_notice || "金額僅為原生 BNB；代幣轉帳未解析。");
+  const children = [details, valueNotice, evidence];
+  if (/^0x[0-9a-f]{64}$/.test(data.txid) &&
+      data.bscscan_url === `https://bscscan.com/tx/${data.txid}`) {
+    const link = node("a", "在 BscScan 核對交易");
+    link.href = data.bscscan_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    children.push(link);
+  }
+  $("tx-result").replaceChildren(...children);
+  $("tx-result").hidden = false;
+}
+$("tx-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (busy) return;
+  clearErrors();
+  $("tx-result").hidden = true;
+  const txid = $("tx-input").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txid)) {
+    $("tx-input").focus();
+    return showError("tx", "請輸入 0x 開頭、共 66 字元的 BNB Chain 交易編號。");
+  }
+  task("tx", async () => {
+    $("tx-status").textContent = "正在查證 BNB Chain 交易…";
+    $("tx-status").hidden = false;
+    try {
+      renderTransaction(await api("tx/lookup", { txid }, "POST", 30000));
+      $("tx-result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (error) {
+      if (error.message?.startsWith("等待逾時"))
+        throw new Error("鏈上服務暫不可用，請稍後再試。");
+      throw error;
+    } finally {
+      $("tx-status").hidden = true;
+    }
+  });
+});
 $("appeal-form").addEventListener("submit", (e) => {
   e.preventDefault();
   if (busy) return;
@@ -1537,6 +1522,7 @@ $("appeal-status-form").addEventListener("submit", (e) => {
 function resetCommunity() {
   for (const id of [
     "lookup-input",
+    "tx-input",
     "appeal-text",
     "appeal-contact",
     "appeal-ticket",
@@ -1545,6 +1531,10 @@ function resetCommunity() {
   $("lookup-kind").value = "";
   $("lookup-type").hidden = true;
   $("lookup-result").hidden = true;
+  $("tx-result").replaceChildren();
+  $("tx-result").hidden = true;
+  $("tx-status").textContent = "";
+  $("tx-status").hidden = true;
   $("appeal-done").hidden = true;
   $("appeal-status-result").hidden = true;
   $("flag-consent").checked = false;

@@ -6,8 +6,10 @@ from contextlib import nullcontext
 
 import httpx
 
+from .inference_trace import finish_inference, start_inference
 from .ocr import ImageOCR
 from .providers import CareAgent
+from .runtime_trace import AI_ROUTE, RUN
 
 MODEL = "doubao-seed-2-0-mini-260428"
 SCOPE = MODEL + ":image-text-v1"
@@ -34,6 +36,13 @@ class AgictoImageOCR(ImageOCR):
     def _read(self, raw, expected=None):
         normalized = self._normalize(raw, expected)
         digest = hashlib.sha256(normalized).hexdigest()
+        rec=RUN.get()
+        image_parent=None
+        if rec:
+            if rec.input_id and rec.events[rec.input_id]['template_id']=='input-images':
+                image_parent=rec.input_id
+            else:
+                image_parent=rec.instant('input-images','接收圖片附件',digest,kind='image',parents=[rec.root])
         if not self.available:
             return self._result("unavailable", digest=digest)
         lock = self.store.singleflight("ocr", digest, SCOPE) if self.store else nullcontext()
@@ -41,8 +50,13 @@ class AgictoImageOCR(ImageOCR):
             if self.store:
                 cached = self.store.get("ocr", digest, SCOPE)
                 if cached:
+                    if RUN.get():
+                        RUN.get().instant('image-cache','讀取圖片辨識快取',cached.get('text',''),kind='cache',parents=[image_parent],status='cache_hit',output={'digest':digest})
                     return cached
             image = "data:image/png;base64," + base64.b64encode(normalized).decode("ascii")
+            route_token=AI_ROUTE.set('ai-vision')
+            event = start_inference(MODEL, {'image_digest':digest},parents=[image_parent] if image_parent else None)
+            AI_ROUTE.reset(route_token)
             try:
                 response = self.agent.client.post(
                     self.agent.base + "/chat/completions",
@@ -64,14 +78,16 @@ class AgictoImageOCR(ImageOCR):
                 choice = response.json()["choices"][0]
                 text = choice["message"]["content"]
                 if choice.get("finish_reason") == "length" or not isinstance(text, str):
-                    return self._result("unavailable", digest=digest)
+                    return {**self._result("unavailable", digest=digest), "inference": finish_inference(event, "invalid_output")}
                 text = text.strip()
                 if text == "[無文字]":
                     text = ""
                 result = self._result("completed" if text else "empty", text[:8000], digest)
                 result["truncated"] = len(text) > 8000
             except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError, AttributeError):
-                return self._result("unavailable", digest=digest)
+                return {**self._result("unavailable", digest=digest), "inference": finish_inference(event, "unavailable")}
+            result['inference'] = finish_inference(event, 'completed', {'text':text[:8000]})
+            result['cached'] = False
             if self.store and text:
                 self.store.put("ocr", digest, result, 86400, SCOPE)
             return result

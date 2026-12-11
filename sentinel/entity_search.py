@@ -1,15 +1,19 @@
 """Grounded names and bounded public web evidence; never an identity verdict."""
 
 import hashlib
+import ipaddress
 import json
 import re
 import time
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
 from .fact_check import source_url
+from .inference_trace import capture_inference
 from .intelligence_store import stamp
+from .runtime_trace import RUN, SEARCH_PARENTS, SEARCH_ROUTE, parallel_map, search_call, stage
 
 TYPES = ("exchange", "organization", "person", "project", "token", "product", "campaign")
 GENERIC_NAMES = {
@@ -33,7 +37,75 @@ GENERIC_NAMES = {
     "股票",
     "股市",
     "盤前零股",
+    "NFT 市場",
+    "NFT 投資平台",
+    "NFT 投資平臺",
 }
+INDICATOR_CONTEXT_NAMES = {"ethereum", "eth", "evm", "bnb", "bnb chain", "erc-20", "usdt", "usdc"}
+
+
+def indicator_targets(text):
+    """Only complete public EVM addresses and source-extracted domains, never contacts."""
+    from .fraud_domains import TLDS, deobfuscate, extract_domains, parse_target
+    from .wallet_addresses import extract_addresses
+
+    result = []
+    for address in extract_addresses(text):
+        if address["kind"] == "evm" and address["validation"] != "checksum_invalid":
+            result.append({"type": "wallet", "mention": address["address"], "quote": address["address"]})
+    domains = list(extract_domains(text))
+    for match in re.finditer(r'https?://[^\s<>"{}]+', text, re.I):
+        try:
+            parsed = urlsplit(deobfuscate(match.group()).rstrip("，。；！）)"))
+            if parsed.username or parsed.password or parsed.port not in {None, 80, 443}:
+                continue
+            target = parse_target(parsed.hostname or "")
+            if target and target[0].rsplit(".", 1)[-1] in TLDS:
+                domains.append(target[0])
+        except ValueError:
+            continue
+    for domain in domains:
+        if domain.endswith((".local", ".internal", ".localhost", ".test", ".invalid")):
+            continue
+        try:
+            ipaddress.ip_address(domain)
+            continue
+        except ValueError:
+            pass
+        separator = r"(?:\s*(?:\.|\[\.\]|\(\.\)|點|点|dot|．)\s*)"
+        literal = re.search(separator.join(re.escape(p) for p in domain.split(".")), text, re.I)
+        if literal:
+            result.append({"type": "domain", "mention": domain, "quote": literal.group()})
+    unique, seen = [], set()
+    for item in result:
+        if item["mention"].casefold() in seen:
+            continue
+        seen.add(item["mention"].casefold())
+        unique.append({**item, "id": f"ioc{len(unique) + 1}", "context_role": "文中公開指標，待核對歷史與來源"})
+    return unique[:8]
+
+
+def prioritize_entities(entities, targets):
+    names = [e for e in entities if e.get("mention", "").casefold() not in
+             ({n.casefold() for n in GENERIC_NAMES} | (INDICATOR_CONTEXT_NAMES if targets else set()))]
+    return [*targets, *names]
+
+
+def indicator_match(text, mention, kind):
+    if kind == "domain":
+        separator = r"(?:\.|\[\.\]|\(\.\)|點|点|dot|．)"
+        literal = r"(?:www\.)?" + separator.join(re.escape(p) for p in mention.split("."))
+    else:
+        literal = re.escape(mention)
+    return re.search(r"(?<![a-z0-9_.-])" + literal + r"(?![a-z0-9_-]|\.[a-z0-9])", text, re.I)
+
+
+def source_excerpt(content, mention, kind=None):
+    """Keep the actual identifier in the retained excerpt, including long IOC lists."""
+    match = indicator_match(content, mention, kind) if kind in {"domain", "wallet"} else None
+    at = match.start() if match else content.casefold().find(mention.casefold())
+    start = max(0, at - 350) if at >= 1000 else 0
+    return content[start:start + 1200]
 ENTITY_PROMPT = (
     "另回 named_entities 陣列，最多8個值得查證的重要專有名詞。"
     "依上下文辨識交易所（含未知、虛構、疑似冒名平台）、機構、人物、專案、代幣、產品與活動；"
@@ -117,7 +189,20 @@ class EntitySearch:
         self.store = store
 
     def _query(self, query):
-        return self._query_vendor(query)
+        rec=RUN.get()
+        template=SEARCH_ROUTE.get()
+        parents=SEARCH_PARENTS.get()
+        with stage(template,'Tavily 公開搜尋',query,parents=parents or None,input_data={'query':query}) as event:
+            status,rows=self._query_vendor(query)
+            if event:
+                event['status']=status
+                event['output']={'status':status,'results':rows}
+                for row in rows:
+                    if isinstance(row,dict):
+                        rec.instant(template.replace('tool-','result-').removesuffix('-0'),
+                                    '搜尋回傳候選來源',row.get('url') or row.get('title',''),
+                                    kind='evidence',parents=[event['id']],output=row)
+            return status,rows
 
     def _query_vendor(self, query):
         result = ("unavailable", [])
@@ -166,7 +251,8 @@ class EntitySearch:
         except (httpx.HTTPError, ValueError, TypeError):
             return "unavailable", []
 
-    def check(self, entities, model_json):
+    def check(self, entities, model_json, *, targets=None, concerns=()):
+        entities = prioritize_entities(entities, targets or [])
         now = self.store.clock() if self.store else time.time()
         base = {
             "provider": "Tavily",
@@ -175,6 +261,7 @@ class EntitySearch:
             "sources": [],
             "findings": [],
             "evidence_scope": "search_snippets",
+            "entities": entities,
         }
 
         def outcome(status, notice):
@@ -187,7 +274,7 @@ class EntitySearch:
         if not entities:
             return outcome("no_entities", "未擷取到可供搜尋的名稱，本次未搜尋。")
         # Fixed templates, literal names only: no private post text or free-form model queries.
-        priority = {"exchange": 0, "project": 1, "campaign": 2, "organization": 3}
+        priority = {"wallet": -2, "domain": -1, "exchange": 0, "project": 1, "campaign": 2, "organization": 3}
         selected = sorted(entities, key=lambda e: priority.get(e["type"], 4))[:3]
         queries = [
             {
@@ -197,6 +284,13 @@ class EntitySearch:
             }
             for e in selected
         ]
+        for query, entity in zip(queries, selected, strict=True):
+            if entity["type"] == "wallet":
+                query["query"] += " hack theft history"
+            elif entity["type"] == "domain":
+                query["query"] += " phishing fraud seizure history"
+            elif {"secret_request", "credential_request"} & set(concerns):
+                query["query"] += " official support recovery phrase password verification policy"
         # Use spare budget for withdrawal/scam warnings, without displacing other names.
         for e in selected:
             if len(queries) >= 3:
@@ -210,12 +304,12 @@ class EntitySearch:
                     }
                 )
         key = hashlib.sha256(
-            json.dumps(entities, ensure_ascii=False, sort_keys=True).encode()
+            json.dumps({"entities": entities, "queries": queries}, ensure_ascii=False, sort_keys=True).encode()
         ).hexdigest()
         if not self.store:
             return self._search(base, entities, queries, model_json)
-        with self.store.singleflight("search", key, "tavily-names-v2"):
-            cached = self.store.get("search", key, "tavily-names-v2")
+        with self.store.singleflight("search", key, "tavily-targets-v3"):
+            cached = self.store.get("search", key, "tavily-targets-v3")
             if cached:
                 return cached
             result = self._search(base, entities, queries, model_json)
@@ -226,13 +320,21 @@ class EntitySearch:
                 "expires_at": stamp(now + self.TTL) if successful else None,
             }
             if successful:
-                self.store.put("search", key, result, self.TTL, "tavily-names-v2")
+                self.store.put("search", key, result, self.TTL, "tavily-targets-v3")
             return result
 
     def _search(self, base, entities, queries, model_json):
         sources, by_evidence = [], {}
         with ThreadPoolExecutor(max_workers=3) as pool:
-            responses = list(pool.map(self._query, [q["query"] for q in queries]))
+            entity_map={e['id']:e for e in entities}
+            def query_one(query):
+                item=entity_map[query['entity_id']]
+                rec=RUN.get()
+                family = "external" if item["type"] == "domain" else item["type"]
+                parents=[rec.entity(family,item['mention'])] if rec else None
+                template = 'tool-' + family + ('-search' if family in {'wallet', 'external'} else '-0')
+                return search_call(self._query,query['query'],template,parents)
+            responses=parallel_map(pool,query_one,queries)
         for query, (status, rows) in zip(queries, responses, strict=True):
             query["status"] = status
             for row in rows:
@@ -246,15 +348,19 @@ class EntitySearch:
                 def normalize(value):
                     return re.sub(r"[^\w]", "", value).casefold()
 
-                if normalize(query["mention"]) not in normalize(title + " " + url + " " + content):
+                kind = entity_map[query["entity_id"]]["type"]
+                haystack = title + " " + url + " " + content
+                matches = indicator_match(haystack, query["mention"], kind) if kind in {"domain", "wallet"} else normalize(query["mention"]) in normalize(haystack)
+                if not matches:
                     continue
-                identity = (url, content[:1200])
+                excerpt = source_excerpt(content, query["mention"], kind)
+                identity = (url, excerpt)
                 if identity not in by_evidence:
                     source = {
                         "id": f"s{len(sources) + 1}",
                         "url": url,
                         "title": title[:250],
-                        "content": content[:1200],
+                        "content": excerpt,
                         "entity_ids": [],
                     }
                     by_evidence[identity] = source
@@ -278,8 +384,8 @@ class EntitySearch:
             '"source_ids":["s1"]}]}，最多8項。只能引用該 entity_ids 包含此實體的來源 ID。'
             "不得新增來源網址或虛構引用。證據不足直接說明。"
         )
-        data = (
-            model_json(
+        data, inference = (
+            capture_inference(model_json,
                 prompt,
                 [
                     {
@@ -297,9 +403,10 @@ class EntitySearch:
                         ),
                     }
                 ],
+                workflow_id='ai-name',
             )
             if model_json
-            else None
+            else (None, {'attempted': False, 'status': 'no_model'})
         )
         findings = []
         if isinstance(data, dict) and isinstance(data.get("findings"), list):
@@ -340,6 +447,7 @@ class EntitySearch:
             **result,
             "status": status,
             "findings": findings,
+            "inference": inference,
             "notice": (
                 "部分搜尋未完成；已取得的來源仍可核對。"
                 if errors

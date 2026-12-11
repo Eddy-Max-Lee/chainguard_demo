@@ -8,20 +8,23 @@
       name="description"
       content="貼上可疑的投資貼文、私訊或網址，查看常見詐騙話術與下一步該怎麼做。免費、不用註冊。"
     />
-    <title>ChainGuard 防詐查核｜這是詐騙嗎？貼上來查一下</title>
+    <title>幣雷偵 CoinRadar｜這是詐騙嗎？貼上來查一下</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23556f3f'/%3E%3Cpath d='M20 8l10 4v7c0 6.5-4.3 11.2-10 13-5.7-1.8-10-6.5-10-13v-7z' fill='none' stroke='white' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M15.5 20l3.2 3.2 6-6.4' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%234f6a3a'/%3E%3Cg transform='translate(6 6) scale(1.1667)' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.6'/%3E%3Cpath d='M12 12L12 3.4A8.6 8.6 0 0 1 18.1 5.9Z' fill='white' fill-opacity='.3' stroke='none'/%3E%3Cpath d='M12 12l6.1-6.1'/%3E%3Ccircle cx='17.6' cy='11' r='1.9' fill='%23ffe27a' stroke='none'/%3E%3C/g%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./style.css" />
-    <script src="./app.js?v=20261208-doubao-images" defer></script>
+    <link rel="stylesheet" href="./style.css?v=20261210-coinradar" />
+    <script src="./report_pdf.js?v=20261210-coinradar" defer></script>
+    <script src="./report.js?v=20261210-coinradar" defer></script>
+    <script src="./app.js?v=20261210-coinradar" defer></script>
   </head>
   <body>
     <!-- 線性圖示（同一套 24px、1.8 線寬） -->
     <svg width="0" height="0" class="icon-definitions" aria-hidden="true">
+      <symbol id="i-radar-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" /><circle cx="12" cy="12" r="4.4" stroke-opacity=".5" /><path d="M12 12L12 3.4A8.6 8.6 0 0 1 18.1 5.9Z" fill="currentColor" fill-opacity=".3" stroke="none" /><path d="M12 12l6.1-6.1" /><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="17.6" cy="11" r="1.6" fill="#ffe27a" stroke="none" /></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" /><path d="M9 12l2.2 2.2L15.5 10" /></symbol>
       <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" /></symbol>
@@ -38,11 +41,11 @@
     <header class="site-header">
       <div class="wrap header-inner">
         <a class="brand" href="./">
-          <span class="mark"><svg class="i"><use href="#i-shield" /></svg></span>
-          <span class="brand-text">ChainGuard<small>防詐查核</small></span>
+          <span class="mark"><svg class="i"><use href="#i-radar-coin" /></svg></span>
+          <span class="brand-text">幣雷偵<small>CoinRadar<span class="brand-tag"> · 防詐查核</span></small></span>
         </a>
         <nav aria-label="主選單">
-          <a href="#check">查核貼文</a><a href="#lookup">查帳號</a><a href="#support">線上諮詢</a><a href="#resources">求助管道</a>
+          <a href="#check">查核貼文</a><a href="#lookup">查帳號</a><a href="#support">心靈樹洞</a><a href="#resources">求助管道</a>
         </nav>
         <a class="header-call" href="tel:165">
           <svg class="i"><use href="#i-phone" /></svg>反詐專線 165
@@ -102,8 +105,8 @@
         <section id="continuation-note" class="continuation-note" hidden aria-live="polite">
           <h2>你正在接續一筆 Threads 查核</h2>
           <p id="continuation-time"></p>
-          <p>原文、網址和查核結果已經帶入，下方的線上諮詢也會接著這筆查核，不用重新說明。</p>
-          <a href="#support">前往線上諮詢 <svg class="i"><use href="#i-arrow" /></svg></a>
+          <p>原文、網址和查核結果已經帶入，下方的心靈樹洞也會接著這筆查核，不用重新說明。</p>
+          <a href="#support">前往心靈樹洞 <svg class="i"><use href="#i-arrow" /></svg></a>
           <p class="small-note">這是公開貼文的查核紀錄，有連結的人都能看到，保留 7 天。你在這裡的私人對話不會被分享。</p>
         </section>
 
@@ -138,8 +141,9 @@
 
               <div class="consent-row">
                 <input id="consent" type="checkbox" required />
-                <label for="consent">我同意附加圖片及 Threads 公開預覽圖經本站伺服器送至 Agicto 豆包模型辨識文字；本站不保存原圖，供應商依其政策處理，辨識文字快取 24 小時。按「開始審查」後會先辨識附加圖片，與輸入文字整合後送到 AI 分析；辨識出的公開名稱與社群帳號名稱會送至 Tavily 搜尋，來源摘要會交由 AI 整理。啟用時亦送 vTaiwan 查核，網址和錢包地址會送到 GoPlus 查詢；查核輸入與結果保留七天。不要提供密碼、私鑰或身分證字號。</label>
+                <label for="consent">我同意文字、附加圖片及可取得的 Threads 公開預覽圖經本站伺服器送至第三方 AI 文字辨識與分析服務。本站不保存原圖，供應商依其政策處理資料。圖片辨識結果可重用 24 小時；辨識文字與查核紀錄依七天保存窗口清理，不保證到期當秒刪除。公開名稱、社群帳號，以及原文提供的網域與完整 EVM 錢包地址會送至 Tavily 搜尋，來源摘要交由 AI 整理；網址與支援的錢包地址送至 GoPlus，vTaiwan 僅在啟用時接收查核文字。不要提供密碼、OTP、私鑰或身分證字號。</label>
               </div>
+              <p class="small-note"><a href="#service-boundaries">服務範圍與資料說明</a> · <a href="/privacy">隱私政策</a> · <a href="/data-deletion">資料刪除方式</a></p>
               <p id="form-error" class="form-error" role="alert" hidden></p>
               <button type="submit" class="primary-button" id="check-button">開始審查</button>
             </form>
@@ -288,11 +292,25 @@
                 </ol>
                 <ol id="steps-paid" class="next-steps" role="tabpanel" aria-labelledby="tab-paid" hidden>
                   <li><strong>馬上打 165 或到警察局報案</strong>越早報案，越有機會攔下款項。準備好轉帳紀錄、對方帳號或錢包地址。</li>
-                  <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。</li>
+                  <li><strong>聯絡你的銀行或支付機構</strong>說明遭到詐騙，請他們協助處理這筆交易。如果是從交易所轉出加密貨幣，也要聯絡該交易所客服，並提供交易編號（TxID）。
+                    <section id="tx-lookup" class="result-block" aria-labelledby="tx-title">
+                      <h3 id="tx-title">已經轉出加密貨幣？查證交易編號</h3>
+                      <p>貼上 BNB Chain 的交易編號（TxID），核對鏈上交易與執行狀態。這不能判斷收款方是否安全，也不能保證追回款項。</p>
+                      <p class="small-note">送出後，交易編號會經本站伺服器傳至設定的 BNB Chain RPC 服務。僅查原生 BNB 的交易金額，未解析 BEP-20 代幣；0 BNB 不代表沒有資產移動。收據未取得時不能判定成功；查無、服務失敗與執行失敗會分開顯示。</p>
+                      <form id="tx-form" novalidate>
+                        <label for="tx-input">BNB Chain 交易編號（TxID）</label>
+                        <input id="tx-input" data-testid="txid-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="0x 開頭，共 66 字元" maxlength="256" />
+                        <p id="tx-error" class="form-error" role="alert" hidden></p>
+                        <button id="tx-button" data-testid="txid-submit" type="submit" class="btn btn-primary">查證交易</button>
+                      </form>
+                      <p id="tx-status" role="status" hidden></p>
+                      <div id="tx-result" data-testid="txid-result" role="status" hidden></div>
+                    </section>
+                  </li>
                   <li><strong>不要再付任何錢</strong>「解凍費」「稅金」「保證金」付了也拿不回來。說能幫你追回款項的人，常常是第二次詐騙。</li>
-                  <li><strong>下載查核報告，帶去報案</strong>報告裡有對方說過的話和網址查詢結果。</li>
+                  <li><strong>整理報案資料，帶去報案</strong>核對事件經過、交易資訊與證據後，再下載 PDF。</li>
                 </ol>
-                <a class="next-chat" href="#support">想找人聊聊？前往線上諮詢 <svg class="i"><use href="#i-arrow" /></svg></a>
+                <a class="next-chat" href="#support">不知道怎麼辦？到心靈樹洞聊聊心情、問問下一步 <svg class="i"><use href="#i-arrow" /></svg></a>
               </section>
 
               <section id="flag-section" class="result-block flag-section" hidden>
@@ -315,13 +333,18 @@
 
               <section class="report-card">
                 <div class="report-text">
-                  <h3>下載查核報告</h3>
-                  <p>報案或找銀行時可以直接出示。包含風險判斷、對方說過的話、網址查詢結果和報案準備清單。</p>
+                  <h3>把這次查核存成報告</h3>
+                  <p>去報案或找銀行時，把這份報告給對方看，就不用從頭解釋一遍。</p>
+                  <ul class="report-list">
+                    <li><svg class="i"><use href="#i-check" /></svg>整理事件經過，缺少的資料可以稍後補上</li>
+                    <li><svg class="i"><use href="#i-check" /></svg>對方說過的可疑的話、給你的網址和帳號</li>
+                    <li><svg class="i"><use href="#i-check" /></svg>報案時要準備的東西清單</li>
+                  </ul>
                 </div>
                 <button type="button" class="btn btn-primary report-button" data-download>
-                  <svg class="i"><use href="#i-download" /></svg>下載報告（.txt）
+                  <svg class="i"><use href="#i-download" /></svg>生成報案查核報告
                 </button>
-                <p class="report-meta">報告在你的裝置上產生，不會另外上傳。</p>
+                <p class="report-meta">下載檔由瀏覽器產生，請自行妥善保存；下載不會刪除本站已保存的查核資料。</p>
               </section>
 
               <p id="result-notice" class="result-notice"></p>
@@ -399,59 +422,80 @@
       <section class="support-section" id="support">
         <div class="wrap"><div class="support-grid">
           <div class="support-intro">
-            <h2 class="section-title">線上諮詢</h2>
-            <p>不知道怎麼辦、心裡很亂，或想知道怎麼報案，都可以在這裡問。</p>
-            <p class="support-boundary">AI 只提供一般資訊和情緒支持，不能取代律師、心理師或警察，也不會幫你報案。</p>
-            <label class="field-label" for="region">你在哪裡？</label>
-            <select id="region">
-              <option value="TW">台灣</option>
-              <option value="OTHER">其他地區／不確定</option>
-            </select>
-            <div class="support-actions">
-              <button id="download" class="btn btn-outline" type="button" data-download>
-                <svg class="i"><use href="#i-download" /></svg>下載查核報告
-              </button>
-            </div>
-            <div class="clear-row">
-              <button id="clear" class="text-button danger" type="button">清除這次的內容</button>
-              <span id="clear-confirm" class="clear-confirm" hidden>
-                會清除本次私人會話與本頁輸入，無法復原。查核輸入、結果與公開快照仍依七天期限保留；社群回報與申訴保留 30 天。
-                <button type="button" id="clear-yes" class="btn btn-danger btn-sm">確定清除</button>
-                <button type="button" id="clear-no" class="btn btn-outline btn-sm">取消</button>
-              </span>
-            </div>
-            <p class="small-note">私人對話 1 小時後自動刪除。一般查核輸入、結果與分享出去的 Threads 查核紀錄保留 7 天，不含私人對話。AI 與查詢服務會依各自的隱私政策處理資料。下載的報告含有你貼上的內容，請小心保存。</p>
+            <img class="tree-art" src="./assets/tree-hollow.svg" width="285" height="313" alt="" />
+            <h2 class="section-title">心靈<mark>樹洞</mark></h2>
+            <p class="tree-lead">被騙不是你的錯。</p>
+            <p>生氣、難過、自責、不敢跟家人說，都可以在這裡說出來。這裡不會責怪你，也不用急著做決定。</p>
+            <ul class="tree-promises">
+              <li><svg class="i"><use href="#i-check" /></svg>不用留名字</li>
+              <li><svg class="i"><use href="#i-check" /></svg>私人會話 1 小時後失效</li>
+              <li><svg class="i"><use href="#i-check" /></svg>想問怎麼報案也可以</li>
+            </ul>
+            <p class="support-boundary">回你的是 AI，不是真人。它可以陪你整理心情和下一步，但不能取代心理師、律師或警察，也不會幫你報案。</p>
+            <p class="crisis-line"><svg class="i"><use href="#i-phone" /></svg><span>如果有傷害自己的念頭，請馬上打 <a href="tel:1925">1925 安心專線</a>（24 小時、免費）。</span></p>
           </div>
 
           <div class="panel chat-panel">
             <div class="chat-header">
-              <strong>ChainGuard 線上諮詢</strong><small>AI 回覆</small>
+              <strong>樹洞</strong><small>AI 陪你聊</small>
             </div>
-            <div class="chat-modes" role="group" aria-label="諮詢類型">
-              <button type="button" data-mode="general" class="active" aria-pressed="true">一般問題</button>
-              <button type="button" data-mode="emotional" aria-pressed="false">情緒支持</button>
+            <div class="chat-modes" role="group" aria-label="你想聊什麼">
+              <button type="button" data-mode="emotional" class="active" aria-pressed="true">想說說話</button>
+              <button type="button" data-mode="general" aria-pressed="false">想問怎麼辦</button>
               <button type="button" data-mode="legal" aria-pressed="false">報案與法律</button>
             </div>
             <div id="messages" class="messages" role="log" aria-label="對話紀錄">
               <div class="message assistant">
-                <span>ChainGuard</span>
-                <p class="welcome-text">你好，請問遇到什麼狀況？可以直接說，也可以從下面的問題開始。</p>
+                <span>幣雷偵</span>
+                <p class="welcome-text">嗨，我在這裡。發生什麼事都可以慢慢說，不用整理好，也不怕說錯。</p>
               </div>
             </div>
-            <div class="chat-suggestions">
-              <button type="button" data-suggestion="我好像被騙了，現在很自責。">我好像被騙了，很自責</button>
-              <button type="button" data-suggestion="我已經轉帳了，在台灣要如何保留證據和報案？">已經轉帳，下一步怎麼做？</button>
-              <button type="button" data-suggestion="有人拉我進投資群組，說老師會帶單，這可信嗎？">投資群組說老師會帶單，可信嗎？</button>
+            <div class="chat-suggestions" id="chat-suggestions">
+              <button type="button" data-suggestion="我好像被騙了，現在很自責，覺得自己很笨。">我好像被騙了，很自責</button>
+              <button type="button" data-suggestion="我被騙了，不敢跟家人說，怕被罵。">不敢跟家人說</button>
+              <button type="button" data-suggestion="我這幾天都睡不著，一直在想被騙的事。">睡不著，一直在想</button>
             </div>
             <p class="chat-safety"><svg class="i"><use href="#i-lock" /></svg>不要提供帳號密碼、OTP 驗證碼或私鑰。真正的客服和警察不會跟你要這些。</p>
             <form id="chat-form">
               <label class="sr-only" for="chat-input">你的訊息</label>
-              <textarea id="chat-input" rows="2" maxlength="2000" required placeholder="輸入你的問題…"></textarea>
+              <textarea id="chat-input" rows="2" maxlength="2000" required placeholder="想說什麼都可以…"></textarea>
               <button type="submit" id="send" aria-label="送出訊息"><svg class="i"><use href="#i-send" /></svg></button>
             </form>
             <div class="chat-footer">
               <span id="chat-status">訊息會送到 AI 服務。</span>
             </div>
+          </div>
+          <div class="support-tools">
+            <div class="tools-head">
+              <h3>設定地區、下載報告</h3>
+              <p>選好你在哪裡，回答會比較準；要去報案時，可以把這次的內容下載帶著。</p>
+            </div>
+              <div class="region-block">
+                <label class="field-label" for="region">你在哪裡？</label>
+                <p class="field-hint" id="region-hint">問報案或法律問題時，會用這個地區的規定回答。</p>
+                <select id="region" aria-describedby="region-hint">
+                  <option value="TW">台灣</option>
+                  <option value="OTHER">其他地區／不確定</option>
+                </select>
+              </div>
+              <div class="record-box">
+                <strong>這次的查核和對話</strong>
+                <p>要去報案的話，可以下載成報告帶著；不需要了，也可以清除目前私人會話。</p>
+                <div class="support-actions">
+                  <button id="download" class="btn btn-outline" type="button" data-download>
+                    <svg class="i"><use href="#i-download" /></svg>生成報案查核報告
+                  </button>
+                </div>
+              <div class="clear-row">
+                <button id="clear" class="text-button danger" type="button">清除這次的內容</button>
+                <span id="clear-confirm" class="clear-confirm" hidden>
+                  會清除本次私人會話與本頁輸入，無法復原。查核輸入、結果與公開快照仍依七天期限保留；社群回報與申訴保留 30 天。
+                  <button type="button" id="clear-yes" class="btn btn-danger btn-sm">確定清除</button>
+                  <button type="button" id="clear-no" class="btn btn-outline btn-sm">取消</button>
+                </span>
+              </div>
+              </div>
+              <p class="small-note">私人會話建立 1 小時後失效，由清理程序移除，服務重啟也會清除。查核輸入、結果與公開案件快照依 7 天窗口保存；回報／申訴為 30 天。清除目前會話不會刪除這些紀錄、Threads 工作紀錄或匿名回報 Cookie。第三方服務依各自政策處理資料；下載報告請自行妥善保管。<a href="/data-deletion">持久資料請另行申請刪除</a>。</p>
           </div>
         </div></div>
       </section>
@@ -493,10 +537,63 @@
 
       <footer class="site-footer">
         <div class="wrap footer-inner">
-          <a href="./" class="footer-brand">ChainGuard 防詐查核</a><nav class="legal-links" aria-label="法律資訊 / Legal information"><a href="/privacy">隱私政策 / Privacy</a><a href="/terms">服務條款 / Terms</a><a href="/data-deletion">資料刪除 / Data deletion</a></nav>
+          <a href="./" class="footer-brand">幣雷偵 CoinRadar · 防詐查核</a><nav class="legal-links" aria-label="法律資訊 / Legal information"><a href="/privacy">隱私政策 / Privacy</a><a href="/terms">服務條款 / Terms</a><a href="/data-deletion">資料刪除 / Data deletion</a></nav>
           <p>查核結果只是風險初篩，不是犯罪認定；沒有找到風險，不代表一定安全。<br />官方資源核對日期：2026-12-06。私人對話彼此隔離；分享連結只包含原文與查核紀錄。</p>
         </div>
       </footer>
+      <section class="wrap" id="service-boundaries" aria-labelledby="boundaries-title">
+        <details class="analysis-details">
+          <summary id="boundaries-title">Demo 服務範圍與資料說明</summary>
+          <h3>查核能做什麼、不能保證什麼</h3>
+          <p>這是 Demo 風險初篩與一般支持工具。AI、OCR、搜尋與供應商情報可能誤判、遺漏或過時；未命中、查無資料或服務失敗不代表安全。結果不構成犯罪認定、專業意見或追回資金承諾。</p>
+          <p>OCR 只辨識可見文字，不鑑定圖片真偽、QR 碼或影片；錢包地址、帳號與數字須對照原圖。搜尋依公開摘要，不保證已讀完整來源；跨平台同名、提及或共用指標不證明同人或錢包所有權。</p>
+          <p>GoPlus 地址情報及交易編號查證目前以 BNB Chain 為範圍，不是完整跨鏈追蹤。交易執行成功不代表收款安全或最終到帳；未解析代幣轉帳。LINE ID 查詢不等於 LINE 訊息整合；本站不代為報案或執行真實資金轉移。</p>
+          <h3>資料流、保存與清除</h3>
+          <p>文字與圖片會經本站伺服器送至第三方 AI 服務；公開名稱／帳號、原文網域及完整 EVM 地址送 Tavily，網址／支援地址送 GoPlus，交易編號送設定的 BNB RPC。vTaiwan 僅在啟用時接收查核文字。本站不保存原圖，不代表第三方不處理或不留存資料。</p>
+          <p>OCR 結果可重用 24 小時，可重用到期不等於實體刪除；OCR 儲存紀錄與查核文字依七天窗口清理。私人會話建立後一小時失效；公開案件快照七天，回報／申訴三十天。清理由排程或後續操作觸發，不保證到期當秒抹除，部分情報重新查核會更新保存時間。</p>
+          <p>Threads 機器人的提及、作者、提問及發布工作紀錄沒有自動到期清理，須另行申請刪除。清除目前私人會話不會刪除持久紀錄、匿名回報 Cookie、他人下載檔或第三方副本；<a href="/data-deletion">完整刪除範圍與申請方式</a>見資料刪除頁。</p>
+          <h3>公開範圍與錯誤情境</h3>
+          <p>持有公開案件連結者可讀公開原文與查核快照；網站新增的私人聊天不回傳 Threads。社群回報未經官方查證，次數不等於人數，申訴需人工復核；帳號官方公告匯入尚未串接，不能說已查遍官方紀錄。</p>
+          <p>Threads 授權、額度、網路及供應商可用性會影響結果。會話失效、案件過期、原文／圖片無法取得、查詢限流或逾時時，請依當次錯誤補資料或稍後重試；「未完成」不可當成已確認安全。<a href="/privacy">隱私政策</a>及<a href="/terms">服務條款</a>提供完整說明。</p>
+        </details>
+      </section>
     </main>
+    <dialog id="police-report" class="report-dialog" aria-labelledby="report-title" data-testid="report-dialog">
+      <div class="report-dialog-header">
+        <div><p class="eyebrow">把事情慢慢整理清楚</p><h2 id="report-title">報案資料與證據整理</h2></div>
+        <button id="report-close" type="button" class="btn btn-outline" aria-label="關閉報告視窗">關閉</button>
+      </div>
+      <p>請核對預填資料，再下載 PDF。這是你自行整理的資料，不是正式報案筆錄；生成檔案不等於完成報案。</p>
+      <p class="small-note">AI 整理會使用本次原文與私人會話中的事件資訊。姓名、聯絡方式與下方附件只在此瀏覽器製作 PDF，不會因下載而傳到本站伺服器。原始貼文可能是他人的經歷，請勿直接當成自己的陳述。</p>
+      <p id="report-status" role="status"></p>
+      <div id="report-update" class="report-update" hidden><p>有新的事件資料可採用。你手動修改的欄位會保留。</p><button id="report-apply" type="button" class="btn btn-outline">採用更新（保留手動修改）</button></div>
+      <div id="report-missing" class="small-note"></div>
+      <div class="report-tx-slot"></div>
+      <section aria-labelledby="police-fields-title">
+        <h3 id="police-fields-title">補充個人經過與證據</h3>
+        <div class="police-fields">
+          <label>報案人姓名（選填）<input id="police-name" maxlength="100" autocomplete="off" placeholder="可留待現場填寫" /></label>
+          <label>聯絡方式（選填）<input id="police-contact" maxlength="150" autocomplete="off" placeholder="僅留在瀏覽器，不送給 AI" /></label>
+          <label>是否付款（可填未知）<input id="police-paid" maxlength="500" /><small id="source-payment_status"></small></label>
+          <label>事件／轉帳時間<input id="police-when" maxlength="500" /><small id="source-occurred_at"></small></label>
+          <label>接觸管道與對方帳號<input id="police-channel" maxlength="1000" /><small id="source-contact"></small></label>
+          <label>付款方式、金額與幣別<input id="police-payment" maxlength="1000" /><small id="source-payment"></small></label>
+          <label>收款帳號、錢包地址或交易所<input id="police-recipient" maxlength="1000" /><small id="source-recipient"></small></label>
+          <label>TxID、付款憑證或交易所序號<input id="police-reference" maxlength="1000" /><small id="source-reference"></small></label>
+          <label class="full-width">事件經過（請核對，依時間順序）<textarea id="police-timeline" rows="7" maxlength="8000" placeholder="何時認識對方、對方如何要求付款、你做了什麼、何時發現異常"></textarea><small id="source-incident"></small></label>
+          <label class="full-width">其他證據或原始資料的位置<textarea id="police-evidence" rows="3" maxlength="3000" placeholder="例如原始網址、付款明細、尚未附上的對話紀錄"></textarea><small id="source-evidence"></small></label>
+        </div>
+      </section>
+      <details class="report-original"><summary>核對本次已查核的原文</summary><pre id="report-original"></pre><label><input id="report-include-original" type="checkbox" />我確認要把這段原文作為引用資料附入 PDF（不是本人陳述）</label></details>
+      <section class="evidence-upload" aria-labelledby="evidence-title">
+        <h3 id="evidence-title">原始證據</h3>
+        <label for="evidence-files">加入對話、付款或交易截圖（選填）</label>
+        <input id="evidence-files" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+        <p class="small-note">JPEG、PNG、WebP，最多 6 張、每張 4 MiB、單張 1,200 萬像素、合計 3,600 萬像素；圖片只留在瀏覽器，請另存原始檔。</p>
+        <p id="evidence-error" class="form-error" role="alert" hidden></p><ul id="evidence-list" aria-live="polite"></ul>
+      </section>
+      <div class="report-dialog-footer"><p>核對時間、金額、帳號與事件經過後下載；可先留白，不必在樹洞提供個資。</p><button id="report-download" class="btn btn-primary" type="button" data-testid="report-download">下載報案資料與證據 PDF</button></div>
+      <p id="report-error" class="form-error" role="alert" hidden></p>
+    </dialog>
   </body>
 </html>

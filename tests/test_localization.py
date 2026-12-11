@@ -116,7 +116,10 @@ def test_public_response_boundary_localizes_cached_and_resumed_analysis(tmp_path
         result=c.post('/api/analyze',json={'content':'测试文字'}).json()
         assert result['summary']=='陌生帳號誘導投資，存在風險。'
         assert result['signals'][0]['quote']=='稳赚不赔'
-        assert c.post('/api/chat',json={'message':'怎么办'}).json()['reply']=='請暫停轉帳，儲存證據。'
+        reply = c.post('/api/chat',json={'message':'怎么办'}).json()['reply']
+        assert reply.startswith('請暫停轉帳，儲存證據。')
+        assert '你是透過哪個平台接觸對方' in reply
+        assert reply.count('？') == 1
 
 
 def test_unquoted_reused_source_fragments_in_generated_summary_are_traditional():

@@ -186,3 +186,85 @@ def test_graph_task_search_can_find_records_beyond_recent_200_and_source_only(ad
     assert len(client.get("/api/admin/tasks", params={"query": "alice"}).json()["tasks"]) == 1
     rows = client.get("/api/admin/tasks", params={"query": "public-source-only"}).json()["tasks"]
     assert [r["value"] for r in rows] == ["old-source-key"]
+
+
+def submit_community_report(client):
+    client.post("/api/session")
+    data = client.post("/api/analyze", json={"content": "保證獲利 LINE ID: admin_teacher"}).json()
+    result = client.post("/api/report", json={"accounts": data["accounts"], "case_id": data["case_id"]})
+    assert result.status_code == 200
+    return data
+
+
+def test_admin_community_reads_public_reports_from_same_store(admin):
+    client, app = admin
+    data = submit_community_report(client)
+    login(client)
+    rows = client.get("/api/admin/community/items").json()["reports"]
+    assert len(rows) == 1
+    assert rows[0]["case_id"] == data["case_id"]
+    assert rows[0]["entity"] == {"type": "line", "value": "admin_teacher"}
+    assert "reporter_hash" not in rows[0]
+    assert app.state.community.list_items()["reports"] == rows
+
+
+def test_admin_community_requires_login_for_list_and_review(admin):
+    client, _ = admin
+    assert client.get("/api/admin/community/items").status_code == 401
+    assert client.post("/api/admin/community/review", json={"kind": "report", "id": "x", "decision": "upheld", "note": "已查證"}).status_code == 401
+
+
+def test_admin_community_review_preserved_on_reopen(admin):
+    from sentinel.community import CommunityStore
+
+    client, app = admin
+    submit_community_report(client)
+    login(client)
+    row = client.get("/api/admin/community/items").json()["reports"][0]
+    body = {"kind": "report", "id": row["id"], "decision": "dismissed", "note": "已核對原始證據"}
+    assert client.post("/api/admin/community/review", json=body).status_code == 200
+    reopened = CommunityStore(app.state.community.path)
+    saved = reopened.list_items()["reports"][0]
+    assert saved["status"] == "dismissed" and saved["note"] == body["note"]
+    assert saved["reviewed_at"]
+
+
+def test_admin_community_rejects_csrf_invalid_decision_and_blank_reason(admin):
+    client, app = admin
+    submit_community_report(client)
+    login(client)
+    row = app.state.community.list_items()["reports"][0]
+    body = {"kind": "report", "id": row["id"], "decision": "upheld", "note": "已核對證據"}
+    assert client.post("/api/admin/community/review", json=body, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert client.post("/api/admin/community/review", json={**body, "decision": "accepted"}).status_code == 422
+    assert client.post("/api/admin/community/review", json={**body, "note": "   "}).status_code == 422
+    assert app.state.community.list_items()["reports"][0]["status"] == "pending"
+    assert client.post("/api/admin/community/review", json={**body, "id": "missing"}).status_code == 404
+
+
+def test_admin_community_empty_and_storage_failures_are_distinct(admin, monkeypatch):
+    import sqlite3
+
+    client, app = admin
+    login(client)
+    assert client.get("/api/admin/community/items").json() == {"reports": [], "appeals": []}
+
+    def failed(*args, **kwargs):
+        raise sqlite3.OperationalError("synthetic failure")
+
+    monkeypatch.setattr(app.state.community, "list_items", failed)
+    assert client.get("/api/admin/community/items").status_code == 503
+    monkeypatch.setattr(app.state.community, "review", failed)
+    assert client.post("/api/admin/community/review", json={"kind": "report", "id": "x", "decision": "upheld", "note": "核對證據"}).status_code == 503
+
+
+def test_admin_community_appeal_review_and_limit(admin):
+    from sentinel.community import normalize_entity
+
+    client, app = admin
+    app.state.community.appeal(normalize_entity("@owner"), "請核對帳號身分", "")
+    login(client)
+    row = client.get("/api/admin/community/items").json()["appeals"][0]
+    assert client.post("/api/admin/community/review", json={"kind": "appeal", "id": row["id"], "decision": "accepted", "note": "已核對所有權"}).status_code == 200
+    assert app.state.community.lookup(normalize_entity("@owner"))["moderation"]["suppressed"]
+    assert client.get("/api/admin/community/items?limit=501").status_code == 422

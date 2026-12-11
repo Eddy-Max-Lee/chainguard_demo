@@ -33,7 +33,8 @@ test('one submit recognizes and analyzes text plus image, with collapsed input e
  await expect(page.locator('#input-evidence-body')).toContainText('原本手動輸入的內容');
  await expect(page.locator('#input-evidence-summary')).toContainText('1 張');
  await expect(page.locator('#input-evidence-body')).toContainText(recognized);
- expect(await page.evaluate(()=>buildReport().text)).toContain('已納入');
+ await page.locator('#download').click();await page.locator('.report-original summary').click();
+ await expect(page.locator('#report-original')).toContainText(recognized);
 });
 test('image only is accepted but consent is required before any upload',async({page})=>{
  const calls=await open(page);await page.locator('#image-input').setInputFiles(image);await expect(page.locator('#image-preview')).toBeVisible();

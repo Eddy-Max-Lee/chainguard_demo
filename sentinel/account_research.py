@@ -8,6 +8,8 @@ from urllib.parse import unquote, urlsplit
 
 from .entity_search import EntitySearch
 from .fact_check import source_url
+from .inference_trace import capture_inference
+from .runtime_trace import RUN, parallel_map, search_call
 
 ACCOUNT_PROMPT = (
     "另回 account_entities 陣列，將文中公開社群帳號獨立結構化；這與 named_entities 不同。"
@@ -229,7 +231,12 @@ class AccountResearch:
         )
         sources, seen = [], set()
         with ThreadPoolExecutor(max_workers=3) as pool:
-            responses = list(pool.map(self.search._query, [q["query"] for q in queries]))
+            account_map={a['id']:a for a in accounts}
+            def query_one(query):
+                rec=RUN.get()
+                parents=[rec.entity('account',account_map[key]['handle']) for key in query['account_ids'] if key in account_map] if rec else None
+                return search_call(self.search._query,query['query'],'tool-account-0',parents)
+            responses=parallel_map(pool,query_one,queries)
         for q, (status, rows) in zip(queries, responses, strict=True):
             q["status"] = status
             for row in rows:
@@ -298,8 +305,8 @@ class AccountResearch:
             '"summary":"120字內、來源指稱與限制","evidence":[{"source_id":"s1","quote":"包含被評估帳號ID的逐字來源片段"}]}]}。'
             "風險判讀必須有明確指稱此帳號的逐字證據；不能憑查無資料、轉貼、提及或同名就判定。未獲支持一律identity_unverified。"
         )
-        data = (
-            model_json(
+        data, inference = (
+            capture_inference(model_json,
                 prompt,
                 [
                     {
@@ -309,9 +316,10 @@ class AccountResearch:
                         ),
                     }
                 ],
+                workflow_id='ai-account',
             )
             if model_json
-            else None
+            else (None, {'attempted': False, 'status': 'no_model'})
         )
         source_map = {s["id"]: s for s in sources}
         account_map = {a["id"]: a for a in accounts}
@@ -374,6 +382,7 @@ class AccountResearch:
         return {
             **result,
             "assessments": list(assessments.values()),
+            "inference": inference,
             "status": "partial" if failures else "completed" if valid else "sources_only",
             "notice": "依公開搜尋摘要列出帳號疑慮與來源指稱；未列出疑慮不代表身分真實或安全。每次最多檢索兩個帳號、三組查詢。",
         }
