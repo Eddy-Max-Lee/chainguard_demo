@@ -108,7 +108,8 @@ class EntitySearch:
     TTL = 900
 
     def __init__(self, config, client=None, store=None):
-        self.key = config.get("TAVILY_API_KEY") or ""
+        self.backup_key = config.get("TAVILY_API_KEY_BACKUP") or ""
+        self.key = config.get("TAVILY_API_KEY") or self.backup_key
         enabled = str(config.get("AI_SEARCH_ENABLED", "true")).lower()
         self.enabled = enabled in {"true", "1", "yes"}
         self.configured = self.enabled and bool(self.key)
@@ -116,11 +117,25 @@ class EntitySearch:
         self.store = store
 
     def _query(self, query):
+        return self._query_vendor(query)
+
+    def _query_vendor(self, query):
+        result = ("unavailable", [])
+        # Keep credentials local to each attempt: searches share this instance across threads.
+        for key in dict.fromkeys((self.key, self.backup_key)):
+            if not key:
+                continue
+            result = self._query_with_key(query, key)
+            if result[0] == "ok":
+                break
+        return result
+
+    def _query_with_key(self, query, key):
         try:
             with self.client.stream(
                 "POST",
                 "https://api.tavily.com/search",
-                headers={"Authorization": "Bearer " + self.key},
+                headers={"Authorization": "Bearer " + key},
                 json={
                     "query": query,
                     "search_depth": "advanced",

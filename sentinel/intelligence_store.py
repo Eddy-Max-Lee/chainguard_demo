@@ -312,7 +312,7 @@ class IntelligenceCacheMixin:
             "wallet_enabled": bool(self.addresses.key and self.addresses.secret),
             "fact_enabled": self.fact_checker.enabled,
             "search_enabled": str(config.get("AI_SEARCH_ENABLED", "true")).lower() in {"1", "true", "yes"},
-            "search_configured": bool(config.get("TAVILY_API_KEY")),
+            "search_configured": bool(config.get("TAVILY_API_KEY") or config.get("TAVILY_API_KEY_BACKUP")),
             "tw_lists": bool(getattr(getattr(self, "fraud_domains", None), "path", None)),
         }
         self.fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()

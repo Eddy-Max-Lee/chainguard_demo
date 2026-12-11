@@ -69,7 +69,7 @@ Threads 機器人會嘗試取得原文的 `media_url`／輪播 `children`，最�
 
 貼文分析會由現有 LLM 依上下文擷取最多八個交易所候選、機構、人物、專案、代幣、產品或活動名稱，附原文字串、引用片段與原文描述。候選正式名稱是模型建議，不代表身分已確認；未知或疑似虛構的交易所也可依原文語境辨識。
 
-設定伺服器 `TAVILY_API_KEY` 後預設啟用自動搜尋，`AI_SEARCH_ENABLED=false` 可關閉。每篇最多三組查詢、每組五筆來源；優先查交易所、專案與計畫。使用精確名稱與 advanced 搜尋，剩餘額度補查交易所出金／詐騙警示，過濾未提及該名稱的結果。搜尋只傳通過驗證的名稱及固定搜尋字詞，電話、銀行帳號、LINE ID、社群帳號及錢包等直接識別資訊不作為名稱搜尋。既有 GoPlus 識別碼查詢維持原流程。
+設定伺服器 `TAVILY_API_KEY` 後預設啟用自動搜尋，`AI_SEARCH_ENABLED=false` 可關閉。可另設 `TAVILY_API_KEY_BACKUP`：每組查詢先用主金鑰，HTTP 錯誤、逾時、連線錯誤或無效回應時，以備用金鑰重試一次；正常空結果不重試，兩把相同則不重複請求。未設主金鑰時可直接使用備用金鑰。名稱搜尋與公開帳號查證皆適用。每篇最多三組查詢、每組五筆來源（備援最多增加每組一次請求）；優先查交易所、專案與計畫。使用精確名稱與 advanced 搜尋，剩餘額度補查交易所出金／詐騙警示，過濾未提及該名稱的結果。搜尋只傳通過驗證的名稱及固定搜尋字詞，電話、銀行帳號、LINE ID、社群帳號及錢包等直接識別資訊不作為名稱搜尋。既有 GoPlus 識別碼查詢維持原流程。
 
 分析 API 新增 `named_entities` 與 `search_check`；「詳細查核與資料來源」及下載報告顯示原文證據、查詢、摘要、來源與時間，公開 Threads 案件快照也保留這些欄位。AI 整理只接受搜尋實際回傳的來源 ID，並保留各查詢的來源片段。完成的搜尋快取十五分鐘；失敗不當成完成查證。`sources_only` 表示來源已取得、AI 整理未完成，`partial` 表示部分搜尋失敗。
 
@@ -341,7 +341,7 @@ sudo systemctl enable --now chainguard-public chainguard-threads
 | GoPlus | `GO_PLUS_LAB_API_KEY`、`GO_PLUS_LAB_APP_SECRET` | [GoPlus API Keys](https://console.gopluslabs.io/api-keys) |
 | Agicto／相容模型服務 | `AGICTO_API_KEY`、`AGICTO_BASE_URL`、`AGICTO_CHAT_MODEL`、`AGICTO_REASONING_EFFORT` | 自有服務供應商控制台；Base URL 與模型名稱須自行設定 |
 | 替代模型設定 | `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 未提供 Agicto 設定時使用；相容 OpenAI Chat Completions |
-| 名稱搜尋 | `TAVILY_API_KEY`、`AI_SEARCH_ENABLED` | [Tavily](https://tavily.com/)；金鑰只在伺服器使用，已設定時預設啟用 |
+| 名稱搜尋 | `TAVILY_API_KEY`、`TAVILY_API_KEY_BACKUP`、`AI_SEARCH_ENABLED` | [Tavily](https://tavily.com/)；金鑰只在伺服器使用，已設定時預設啟用；主金鑰請求失敗自動備援一次 |
 | BNB RPC | `BNB_RPC_URL` | 自選 BNB Chain RPC，僅讀取鏈 ID、區塊、餘額與交易數 |
 | 執行與額度 | `ANALYSIS_DB_PATH`、`COMMUNITY_DB_PATH`、`HANDOFF_DB_PATH`、`THREADS_DAILY_REPLY_LIMIT`、`PUBLIC_DAILY_AI_LIMIT`、`PUBLIC_COOKIE_PATH`、`DEMO_ALLOWED_HOSTS` | 依部署配置；不是使用者登入或角色權限 |
 
